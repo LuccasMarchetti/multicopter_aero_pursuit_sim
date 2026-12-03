@@ -1,0 +1,32 @@
+# Vídeos do TCC, Conjunto 1 "perto" (pedido do usuário: drones maiores na externa): mesmo roteiro do
+# conjunto1_degraus, com distâncias menores. Alvo parado em (9, 6, 12), a 10,8 m do perseguidor,
+# na mesma visada u = (0,832; 0,555); d_ref = 4 m (no estudo); degraus de 3 m a 1,5 m/s (2 s):
+#   25 s  degrau 1: 3 m à esquerda da visada: (9, 6) -> (7,335; 8,496)
+#   40 s  degrau 2: 3 m para trás, ao longo da visada: -> (9,831; 10,161); fim em 55 s
+name: conjunto1_perto_degraus
+description: Alvo parado em (9,6,12), degraus de 3 m (esquerda em 25 s, para trás em 40 s, 1,5 m/s), d_ref 4 m, fim em 55 s
+duration: 55
+repetitions: 1
+target_speed: 0
+target:
+  start: [9, 6, 12]
+  max_speed: 12.0
+  yaw: hold
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:
+          - [0.0, 9.0, 6.0, 12.0]
+          - [25.0, 9.0, 6.0, 12.0]
+          - [27.0, 7.335, 8.496, 12.0]
+          - [40.0, 7.335, 8.496, 12.0]
+          - [42.0, 9.831, 10.161, 12.0]
+          - [55.0, 9.831, 10.161, 12.0]
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0
+  face_target: false
+  detection: omniscient
+  acquisition: auto
+  start_after: 0

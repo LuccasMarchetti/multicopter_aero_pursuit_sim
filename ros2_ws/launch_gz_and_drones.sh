@@ -41,6 +41,13 @@ fi
 if [ "${AERO_REPLAY:-}" = "1" ]; then
   replay_sdf="${XDG_RUNTIME_DIR:-/tmp}/aero_${WORLD_NAME}_replay.sdf"
   sed 's|<gravity>[^<]*</gravity>|<gravity>0 0 0</gravity>|' "$WORLD_SDF" > "$replay_sdf" && WORLD_SDF="$replay_sdf"
+  # Propellers: world_replay commands a hover speed to the x500 motors (PX4 is off) so they spin as
+  # in the live run; this x500 copy, found first on the resource path, has no thrust or torque.
+  replay_models="${XDG_RUNTIME_DIR:-/tmp}/aero_replay_models"
+  rm -rf "$replay_models" && mkdir -p "$replay_models" && cp -r "$PX4_DIR/Tools/simulation/gz/models/x500" "$replay_models/" &&
+    sed -i -E 's#<(motorConstant|momentConstant|rotorDragCoefficient|rollingMomentCoefficient)>[^<]*<#<\1>0<#' \
+      "$replay_models/x500/model.sdf" &&
+    export GZ_SIM_RESOURCE_PATH="$replay_models${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
 fi
 # Scenery (trees around the flight area, config/scenery/<name>.json, the same in Isaac Sim): a
 # copy of the world with the models included; the world keeps its name.

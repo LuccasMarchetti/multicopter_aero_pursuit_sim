@@ -1,0 +1,46 @@
+# Vídeos do TCC, filtros de aceleração constante (pedido do usuário): Lissajous 3D a 3 m/s, PAMPC + gimbal, visão,
+# d = 7 m (igual ao Conjunto 2). Gravado na branch test/filtros-ca: estado [p, v, a] com aceleração em passeio
+# aleatório (sem decaimento), mesmo ruído de medida esférico; KF (ruído convertido), EKF e UKF. O MPC usa a
+# aceleração estimada constante no horizonte (target_accel.tau = 1000 s).
+name: videos_tcc_conjunto2_ca
+repetitions: 1
+scenarios:
+  - ../studies/yaw_camera_speed/lissajous3d.yaml
+
+common:
+  pursuer: {detection: vision, acquisition: auto, start_after: 0}
+  target: {max_speed: 12.0}
+  target_speed: 3.0
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+      mpc.params.yaw_mode: 3.0
+      target_distance: 7.0
+    /gimbal:
+      pitch_deg: 0.0
+      max_rate_deg: 90.0
+      auto_pitch: true
+
+
+variants:
+  - {name: ca_kf, parameters: {/target_estimator_node: {kf_model: ca_kf}, /pursuit_controller_node: {target_accel.enabled: true, target_accel.tau: 1000.0}}}
+  - {name: ca_ekf, parameters: {/target_estimator_node: {kf_model: ca_ekf}, /pursuit_controller_node: {target_accel.enabled: true, target_accel.tau: 1000.0}}}
+  - {name: ca_ukf, parameters: {/target_estimator_node: {kf_model: ca_ukf}, /pursuit_controller_node: {target_accel.enabled: true, target_accel.tau: 1000.0}}}

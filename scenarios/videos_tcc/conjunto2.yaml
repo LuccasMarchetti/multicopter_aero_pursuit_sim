@@ -1,0 +1,48 @@
+# Vídeos do TCC, Conjunto 2: perception-aware (yaw_mode 3) + gimbal acompanhando, visão, alvo a
+# 3 m/s, d = 7 m, nas 6 trajetórias do estudo yaw_camera_speed (uma volta cada), 3 repetições.
+# common = bloco common de studies/yaw_camera_speed.yaml.
+name: videos_tcc_conjunto2
+repetitions: 3
+scenarios:
+  - ../studies/yaw_camera_speed/circle.yaml
+  - ../studies/yaw_camera_speed/helix.yaml
+  - ../studies/yaw_camera_speed/zigzag.yaml
+  - ../studies/yaw_camera_speed/figure8.yaml
+  - ../studies/yaw_camera_speed/figure8_tilted.yaml
+  - ../studies/yaw_camera_speed/lissajous3d.yaml
+
+common:
+  pursuer: {detection: vision, acquisition: auto, start_after: 0}
+  target: {max_speed: 12.0}
+  target_speed: 3.0
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+      mpc.params.yaw_mode: 3.0
+      target_distance: 7.0
+    /gimbal:
+      pitch_deg: 0.0
+      max_rate_deg: 90.0
+      auto_pitch: true
+
+
+variants:
+  - {name: pampc_track_v3_d7}

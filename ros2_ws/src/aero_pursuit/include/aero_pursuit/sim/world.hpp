@@ -66,6 +66,9 @@ public:
   virtual void publishTwist(const std::string & ns, const Eigen::Vector3d & linear, double yaw_rate) = 0;
   /// Turns the velocity controller of drone `ns` on/off.
   virtual void enable(const std::string & ns, bool on) = 0;
+  /// Speed command (rad/s) to the `rotors` motors of model `name` (session replay: propellers
+  /// spinning with PX4 off). No-op where the simulator has no motor model.
+  virtual void spinRotors(const std::string & /*name*/, int /*rotors*/, double /*speed*/) {}
 };
 
 }  // namespace aero_pursuit::sim

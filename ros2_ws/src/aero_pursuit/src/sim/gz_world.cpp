@@ -1,5 +1,6 @@
 #include "aero_pursuit/sim/gz_world.hpp"
 
+#include <gz/msgs/actuators.pb.h>
 #include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/entity.pb.h>
 #include <gz/msgs/entity_factory.pb.h>
@@ -186,6 +187,15 @@ void GzWorld::enable(const std::string & ns, bool on)
   gz::msgs::Boolean msg;
   msg.set_data(on);
   publisher<gz::msgs::Boolean>("/" + ns + "/enable").Publish(msg);
+}
+
+void GzWorld::spinRotors(const std::string & name, int rotors, double speed)
+{
+  gz::msgs::Actuators msg;
+  for (int i = 0; i < rotors; ++i) {
+    msg.add_velocity(speed);
+  }
+  publisher<gz::msgs::Actuators>("/" + name + "/command/motor_speed").Publish(msg);
 }
 
 }  // namespace aero_pursuit::sim

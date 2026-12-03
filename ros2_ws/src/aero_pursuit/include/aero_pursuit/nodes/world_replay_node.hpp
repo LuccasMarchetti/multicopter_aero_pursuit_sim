@@ -39,6 +39,9 @@ private:
 
   std::string world_frame_;
   std::vector<std::string> exclude_;          ///< Model name prefixes left alone (free camera)
+  std::vector<std::string> spin_prefixes_;    ///< Models whose motors get spin_speed_ (PX4 off)
+  double spin_speed_{0.0};                    ///< rad/s; 0 = propellers still
+  int spin_rotors_{4};
   std::unique_ptr<sim::World> world_;
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
 

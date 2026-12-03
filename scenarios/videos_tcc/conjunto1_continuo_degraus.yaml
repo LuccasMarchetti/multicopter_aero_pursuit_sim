@@ -1,0 +1,39 @@
+# Vídeos do TCC, Conjunto 1 "contínuo" (pedido do usuário: vídeo contínuo de até 22 s; alvo parado 7 s, depois
+# movimentos seguidos com no máximo 1 s de pausa ao chegar em cada ponto). Mesma geometria do conjunto1_perto:
+# alvo em (9, 6, 12), a 10,8 m do perseguidor, visada u = (0,832; 0,555), d_ref 4 m. Degraus de 3 m a 1,5 m/s (2 s):
+#    7-9 s   esquerda da visada   (9, 6)          -> (7,335; 8,496)
+#   10-12 s  afastando (ao longo) -> (9,831; 10,161)
+#   13-15 s  direita da visada    -> (11,496; 7,665)
+#   16-18 s  aproximando          -> (9, 6);   parado até o fim em 22 s
+# (a trajetória do alvo é em posição, interpolada no tempo)
+name: conjunto1_continuo_degraus
+description: Alvo parado em (9,6,12) por 7 s, depois quatro degraus de 3 m (esquerda, afastando, direita, aproximando; 1,5 m/s) com 1 s de pausa, fim em 22 s
+duration: 22
+repetitions: 1
+target_speed: 0
+target:
+  start: [9, 6, 12]
+  max_speed: 12.0
+  yaw: hold
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:
+          - [0.0, 9.0, 6.0, 12.0]
+          - [7.0, 9.0, 6.0, 12.0]
+          - [9.0, 7.335, 8.496, 12.0]
+          - [10.0, 7.335, 8.496, 12.0]
+          - [12.0, 9.831, 10.161, 12.0]
+          - [13.0, 9.831, 10.161, 12.0]
+          - [15.0, 11.496, 7.665, 12.0]
+          - [16.0, 11.496, 7.665, 12.0]
+          - [18.0, 9.0, 6.0, 12.0]
+          - [22.0, 9.0, 6.0, 12.0]
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0
+  face_target: false
+  detection: omniscient
+  acquisition: auto
+  start_after: 0

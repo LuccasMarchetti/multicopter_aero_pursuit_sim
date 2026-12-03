@@ -1,0 +1,35 @@
+# Vídeos do TCC, Conjunto 1: alvo pairando, depois dois degraus de 5 m com paradas, em coordenadas
+# fixas do mundo (ENU, z = 12 m). Linha de visada inicial: de (0, 0) para (15, 10), u = (0,832; 0,555).
+# (O pedido original era o alvo em (30, 20); a pedido do usuário as distâncias foram reduzidas à metade
+#  para os drones ficarem maiores na vista externa de cima; mesma direção de visada e mesmos degraus.)
+#   0-25 s   alvo parado em (15, 10), a 18 m: aproximação do perseguidor até d = 7 m
+#   25 s     degrau 1: 5 m para a esquerda, perpendicular à visada: (15, 10) -> (12,23; 14,16), 2 m/s (2,5 s)
+#   40 s     degrau 2: 5 m para trás, ao longo da visada: (12,23; 14,16) -> (16,39; 16,93), 2 m/s (2,5 s)
+#   55 s     fim
+name: conjunto1_degraus
+description: Alvo parado em (15,10,12), degrau lateral de 5 m em 25 s e degrau para trás de 5 m em 40 s (2 m/s), fim em 55 s
+duration: 55
+repetitions: 1
+target_speed: 0                 # as velocidades do próprio caminho (timed)
+target:
+  start: [15, 10, 12]
+  max_speed: 12.0
+  yaw: hold                     # o alvo não gira nos degraus (só translada)
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:
+          - [0.0, 15.0, 10.0, 12.0]
+          - [25.0, 15.0, 10.0, 12.0]
+          - [27.5, 12.23, 14.16, 12.0]
+          - [40.0, 12.23, 14.16, 12.0]
+          - [42.5, 16.39, 16.93, 12.0]
+          - [55.0, 16.39, 16.93, 12.0]
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0                # apontando para +x (ENU)
+  face_target: false
+  detection: omniscient
+  acquisition: auto
+  start_after: 0                # perseguição desde o primeiro instante

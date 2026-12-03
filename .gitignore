@@ -50,3 +50,6 @@ logs/
 
 # Isaac: USD models generated on the GPU computer (isaac/import_gz_models.py)
 isaac/assets/
+
+# Per-run configs expanded by the TCC video scenarios
+scenarios/videos_tcc/_runs/

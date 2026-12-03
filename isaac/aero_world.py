@@ -459,7 +459,7 @@ TARGET_CLASS = KinematicDrone if args.kinematic_targets else DynamicDrone
 
 
 SPECTATOR_MODEL = "spectator_camera"
-SPECTATOR_SIZE, SPECTATOR_HFOV, SPECTATOR_CLIP = (1280, 720), 1.15, (0.1, 600.0)   # gz_models/spectator_camera
+SPECTATOR_SIZE, SPECTATOR_HFOV, SPECTATOR_CLIP = (1920, 1080), 1.15, (0.1, 600.0)   # gz_models/spectator_camera
 SPECTATOR_EVERY = 1   # camera frames per free-camera frame (toggling the render per frame costs more)
 
 

@@ -1,0 +1,39 @@
+# Vídeos do TCC, Conjunto 1 "movimentos" (pedido do usuário: mais movimentos do alvo e menos espera entre eles).
+# Mesma geometria do conjunto1_perto_degraus: alvo em (9, 6, 12), a 10,8 m do perseguidor, visada u = (0,832; 0,555),
+# d_ref 4 m. Quatro degraus de 3 m a 1,5 m/s (2 s cada), voltando ao ponto inicial:
+#    8 s  esquerda da visada   (9, 6)          -> (7,335; 8,496)
+#   11 s  afastando (ao longo) -> (9,831; 10,161)
+#   18 s  direita da visada    -> (11,496; 7,665)
+#   21 s  aproximando          -> (9, 6);   fim em 30 s
+# No vídeo, a espera parada é cortada para cada movimento começar no máximo 1 s depois de o perseguidor estabilizar.
+name: conjunto1_movimentos_degraus
+description: Alvo parado em (9,6,12), quatro degraus de 3 m (esquerda 8 s, afastando 11 s, direita 18 s, aproximando 21 s; 1,5 m/s), d_ref 4 m, fim em 30 s
+duration: 30
+repetitions: 1
+target_speed: 0
+target:
+  start: [9, 6, 12]
+  max_speed: 12.0
+  yaw: hold
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:
+          - [0.0, 9.0, 6.0, 12.0]
+          - [8.0, 9.0, 6.0, 12.0]
+          - [10.0, 7.335, 8.496, 12.0]
+          - [11.0, 7.335, 8.496, 12.0]
+          - [13.0, 9.831, 10.161, 12.0]
+          - [18.0, 9.831, 10.161, 12.0]
+          - [20.0, 11.496, 7.665, 12.0]
+          - [21.0, 11.496, 7.665, 12.0]
+          - [23.0, 9.0, 6.0, 12.0]
+          - [30.0, 9.0, 6.0, 12.0]
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0
+  face_target: false
+  detection: omniscient
+  acquisition: auto
+  start_after: 0

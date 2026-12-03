@@ -1,0 +1,43 @@
+# Variante do conjunto1_continuo com pesos de aceleração r_ax = r_ay = r_az = 5 (pedido do usuário; o resto igual).
+# Vídeos do TCC, Conjunto 1 "contínuo" (d = 4 m, alvo a 10,8 m; ver conjunto1_continuo_degraus.yaml): detecção onisciente, translacional (A) x perception-aware (B), Gazebo.
+# Mesmo roteiro e duração; só o MPC muda. d = 4 m, gimbal acompanhando.
+# common = bloco common de studies/yaw_camera_speed.yaml (parâmetros da monografia).
+#   ./docker/aero.sh study scenarios/videos_tcc/conjunto1.yaml   (COMPOSE_PROJECT_NAME=aero_tcc)
+name: videos_tcc_conjunto1_continuo_ra5
+repetitions: 1
+scenarios:
+  - conjunto1_continuo_degraus.yaml
+
+common:
+  pursuer: {detection: omniscient, acquisition: auto, start_after: 0}
+  target: {max_speed: 12.0}
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 5.0
+      mpc.params.r_ay: 5.0
+      mpc.params.r_az: 5.0
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+      target_distance: 4.0
+    /gimbal:
+      pitch_deg: 0.0
+      max_rate_deg: 90.0
+      auto_pitch: true
+
+variants:
+  - {name: A_translacional, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0}}}
+  - {name: B_pampc, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0}}}

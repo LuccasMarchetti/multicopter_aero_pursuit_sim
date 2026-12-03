@@ -47,6 +47,8 @@ public:
   void publishTwist(const std::string & ns, const Eigen::Vector3d & linear, double yaw_rate) override;
   /// MulticopterVelocityControl on/off: /<ns>/enable.
   void enable(const std::string & ns, bool on) override;
+  /// /<name>/command/motor_speed (MulticopterMotorModel).
+  void spinRotors(const std::string & name, int rotors, double speed) override;
 
 private:
   void onPoses(const gz::msgs::Pose_V & msg);

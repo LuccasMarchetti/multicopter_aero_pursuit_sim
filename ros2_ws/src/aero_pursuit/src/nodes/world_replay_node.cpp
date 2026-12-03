@@ -29,6 +29,11 @@ WorldReplayNode::WorldReplayNode(const rclcpp::NodeOptions & options)
   const auto gimbal_topic = declare_parameter<std::string>("gimbal_state_topic", "/replay/gimbal/state");
   const auto gimbal_prefix = declare_parameter<std::string>("gimbal_command_prefix", "/gimbal/cmd");
   const double rate = declare_parameter<double>("rate_hz", 60.0);
+  // Propellers: PX4 is off, so nothing commands the x500 motors; a hover speed makes them spin as
+  // in the live run (the replay launch uses an x500 copy with no thrust or torque: they move nothing).
+  spin_prefixes_ = declare_parameter<std::vector<std::string>>("spin_prefixes", {"x500"});
+  spin_speed_ = declare_parameter<double>("spin_speed", 760.0);
+  spin_rotors_ = static_cast<int>(declare_parameter<int64_t>("spin_rotors", 4));
 
   if (backend == "ros") {
     world_ = std::make_unique<sim::RosWorld>(*this, world);
@@ -106,6 +111,16 @@ void WorldReplayNode::flush()
     std::lock_guard<std::mutex> lock(mutex_);
     batch.assign(pending_.begin(), pending_.end());
     pending_.clear();
+  }
+  if (spin_speed_ > 0.0) {
+    for (const auto & [name, pose] : batch) {
+      for (const auto & prefix : spin_prefixes_) {
+        if (name.rfind(prefix, 0) == 0) {
+          world_->spinRotors(name, spin_rotors_, spin_speed_);
+          break;
+        }
+      }
+    }
   }
   world_->setPoses(batch);
 }

@@ -1,0 +1,45 @@
+# Teste de gravação dos vídeos do TCC (checkpoint 1): 12 s do círculo do estudo yaw_camera_speed,
+# PAMPC + gimbal acompanhando, alvo a 3 m/s, d = 7 m; uma corrida com visão e outra onisciente
+# (para ver se a caixa do rastreador aparece no /camera/segmented_bb no modo onisciente).
+# common = bloco common de studies/yaw_camera_speed.yaml (o bordo é gravado do /camera cru e o
+# overlay da GCS é redesenhado do MCAP: o vision_tracker fica com a configuração padrão).
+name: videos_tcc_teste_visao
+repetitions: 1
+scenarios:
+  - ../studies/yaw_camera_speed/circle.yaml
+
+common:
+  duration: 12
+  target_speed: 3.0
+  pursuer: {detection: vision, acquisition: auto, start_after: 0}
+  target: {max_speed: 12.0}
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+      mpc.params.yaw_mode: 3.0
+      target_distance: 7.0
+    /gimbal:
+      pitch_deg: 0.0
+      max_rate_deg: 90.0
+      auto_pitch: true
+
+variants:
+  - {name: vision}

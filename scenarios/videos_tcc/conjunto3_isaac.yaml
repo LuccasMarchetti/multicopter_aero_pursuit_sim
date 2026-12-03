@@ -1,0 +1,44 @@
+# Vídeos do TCC, Conjunto 3 (Isaac Sim; mesmas corridas do conjunto3_gazebo.yaml): da câmera fixa ao perception-aware com gimbal, na lissajous3d,
+# visão, alvo a 3 m/s, d = 7 m. Quatro configurações nesta ordem: noyaw+fixed, noyaw+track,
+# pampc+fixed, pampc+track; 3 repetições. common = bloco common de studies/yaw_camera_speed.yaml.
+name: videos_tcc_conjunto3_isaac
+repetitions: 3
+scenarios:
+  - ../studies/yaw_camera_speed/lissajous3d.yaml
+
+common:
+  pursuer: {detection: vision, acquisition: auto, start_after: 0}
+  target: {max_speed: 12.0}
+  target_speed: 3.0
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+      target_distance: 7.0
+    /gimbal:
+      pitch_deg: 0.0
+      max_rate_deg: 90.0
+
+
+variants:
+  - {name: noyaw_fixed, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0}, /gimbal: {auto_pitch: false}}}
+  - {name: noyaw_track, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0}, /gimbal: {auto_pitch: true}}}
+  - {name: pampc_fixed, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0}, /gimbal: {auto_pitch: false}}}
+  - {name: pampc_track, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0}, /gimbal: {auto_pitch: true}}}
