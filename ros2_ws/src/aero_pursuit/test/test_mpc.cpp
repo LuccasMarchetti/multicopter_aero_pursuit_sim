@@ -13,18 +13,10 @@ namespace
 {
 constexpr double kDt = 0.05;  // node cycle
 
-/// Target azimuth in the image of the forward camera (0 = centered, + = left) [rad].
-double azimuth(const PursuitState & s)
-{
-  const double c = std::cos(s.heading), sn = std::sin(s.heading);
-  return std::atan2(-sn * s.p_rel.x() + c * s.p_rel.y(), c * s.p_rel.x() + sn * s.p_rel.y());
-}
-
 struct Trace
 {
   double max_abs_ax = 0.0;
   double max_abs_r = 0.0;
-  double max_abs_azimuth = 0.0;  ///< after the first second
   double first_r = 0.0;
 };
 
@@ -42,9 +34,6 @@ PursuitState simulate(Mpc & mpc, PursuitState s, double seconds, Trace * tr = nu
       tr->max_abs_r = std::max(tr->max_abs_r, std::abs(cmd.yaw_rate));
       if (i == 0) {
         tr->first_r = cmd.yaw_rate;
-      }
-      if (i * kDt >= 1.0) {
-        tr->max_abs_azimuth = std::max(tr->max_abs_azimuth, std::abs(azimuth(s)));
       }
     }
     // Relative dynamics: p_rel += v_rel dt - a dt²/2, v_rel -= a dt.
@@ -170,66 +159,7 @@ TEST(Mpc, SwitchesHorizonAtRunTime)
   EXPECT_EQ(mpc.horizonSteps(), 20);
 }
 
-// Option B: the heading is a state tracked toward the predicted line of sight.
-TEST(Mpc, YawTrackingTurnsToTheTarget)
-{
-  Mpc mpc;
-  mpc.setParameter("yaw_mode", 1.0);
-  PursuitState s;
-  s.heading = 0.0;                            // facing east
-  s.p_rel = Eigen::Vector3d(0.0, 10.0, 0.0);  // target to the north
-  Trace tr;
-  const auto end = simulate(mpc, s, 6.0, &tr);
-  EXPECT_NEAR(end.heading, M_PI_2, 0.03);
-  EXPECT_LE(tr.max_abs_r, 1.2 + 1e-6);        // r_max
-  EXPECT_GT(tr.first_r, 0.0);                 // counterclockwise
-}
-
-// Unwrap: heading 3.0 rad, target at -3.0 rad: the short way is +0.28 rad across +-pi.
-TEST(Mpc, YawTrackingTakesTheShortWayAcrossPi)
-{
-  Mpc mpc;
-  mpc.setParameter("yaw_mode", 1.0);
-  PursuitState s;
-  s.heading = 3.0;
-  s.p_rel = 10.0 * Eigen::Vector3d(std::cos(-3.0), std::sin(-3.0), 0.0);
-  Trace tr;
-  const auto end = simulate(mpc, s, 3.0, &tr);
-  EXPECT_GT(tr.first_r, 0.0);                          // counterclockwise, through pi
-  EXPECT_LT(std::abs(std::remainder(end.heading - std::atan2(end.p_rel.y(), end.p_rel.x()), 2 * M_PI)), 0.05);
-}
-
-// Option C: the target starts outside the usable field of view and the yaw is slow (r_max
-// small). B only turns (the translation ignores the camera); C also moves the pursuer so the
-// target comes back into the image sooner.
-TEST(Mpc, FieldOfViewConstraintBringsTheTargetIntoTheImage)
-{
-  auto run = [](double yaw_mode) {
-      Mpc mpc;
-      mpc.setParameter("yaw_mode", yaw_mode);
-      mpc.setParameter("r_max", 0.15);
-      PursuitState s;
-      s.heading = 0.0;
-      const double bearing = 50.0 * M_PI / 180.0;   // 50 deg to the left, half FOV is 34.5
-      s.p_rel = 8.0 * Eigen::Vector3d(std::cos(bearing), std::sin(bearing), 0.0);
-      Trace tr;
-      double out_time = 0.0;                         // time with the target outside the image
-      for (int i = 0; i < static_cast<int>(6.0 / kDt); ++i) {
-        s = simulate(mpc, s, kDt, &tr);
-        if (std::abs(azimuth(s)) > 34.5 * M_PI / 180.0) {
-          out_time += kDt;
-        }
-      }
-      return out_time;
-    };
-  const double out_b = run(1.0);
-  const double out_c = run(2.0);
-  std::printf("time with the target outside the image: B %.2f s, C %.2f s\n", out_b, out_c);
-  EXPECT_GT(out_b, 0.5);
-  EXPECT_LT(out_c, 0.5 * out_b);
-}
-
-// Mode 3: the relative heading is optimized inside the solver (cos/sin residuals).
+// PAMPC (yaw_mode 3): the relative heading is optimized inside the solver (cos/sin residuals).
 TEST(Mpc, OptimalYawTurnsToTheTarget)
 {
   Mpc mpc;
@@ -244,7 +174,7 @@ TEST(Mpc, OptimalYawTurnsToTheTarget)
   EXPECT_GT(tr.first_r, 0.0);
 }
 
-// Mode 3 needs no unwrap: the cos/sin residuals are periodic; across +-pi it takes the short way.
+// PAMPC needs no unwrap: the cos/sin residuals are periodic; across +-pi it takes the short way.
 TEST(Mpc, OptimalYawTakesTheShortWayAcrossPi)
 {
   Mpc mpc;
@@ -256,36 +186,6 @@ TEST(Mpc, OptimalYawTakesTheShortWayAcrossPi)
   const auto end = simulate(mpc, s, 3.0, &tr);
   EXPECT_GT(tr.first_r, 0.0);
   EXPECT_LT(std::abs(std::remainder(end.heading - std::atan2(end.p_rel.y(), end.p_rel.x()), 2 * M_PI)), 0.05);
-}
-
-// B vs optimal vs their field-of-view versions: target 50 deg to the side, slow yaw. Time with the
-// target outside the image (printed for the comparison); the optimal cost and the constraint
-// both use the translation to help.
-TEST(Mpc, YawModesComparisonOutOfImage)
-{
-  auto run = [](double yaw_mode) {
-      Mpc mpc;
-      mpc.setParameter("yaw_mode", yaw_mode);
-      mpc.setParameter("r_max", 0.15);
-      PursuitState s;
-      s.heading = 0.0;
-      const double bearing = 50.0 * M_PI / 180.0;
-      s.p_rel = 8.0 * Eigen::Vector3d(std::cos(bearing), std::sin(bearing), 0.0);
-      Trace tr;
-      double out_time = 0.0;
-      for (int i = 0; i < static_cast<int>(6.0 / kDt); ++i) {
-        s = simulate(mpc, s, kDt, &tr);
-        if (std::abs(azimuth(s)) > 34.5 * M_PI / 180.0) {
-          out_time += kDt;
-        }
-      }
-      return out_time;
-    };
-  const double b = run(1.0), b_fov = run(2.0), opt = run(3.0), opt_fov = run(4.0);
-  std::printf("outside the image: B %.2f s | B+FOV %.2f s | optimal %.2f s | optimal+FOV %.2f s\n",
-    b, b_fov, opt, opt_fov);
-  EXPECT_LE(opt, b + 1e-9);        // optimizing the relative heading never does worse than B here
-  EXPECT_LT(opt_fov, b);
 }
 
 TEST(Mpc, PredictedPathCoversTheHorizon)

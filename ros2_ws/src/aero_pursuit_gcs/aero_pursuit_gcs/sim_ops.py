@@ -137,8 +137,7 @@ class SimOps:
     # -- studies -----------------------------------------------------------------------------
     async def run_study(self, m):
         paths = m.get('paths') or [str(m['path'])]      # paths: cascade (queue)
-        self.background(self.sim.run_study([str(p) for p in paths], str(m.get('method', 'nm')),
-                                           int(m.get('max_evals') or 0)))
+        self.background(self.sim.run_study([str(p) for p in paths]))
 
     async def cancel_study(self, m):
         self.sim.cancel()

@@ -88,7 +88,6 @@ ROS_PKGS=(
   python3-rosdep python3-colcon-common-extensions
   "ros-$ROS_DISTRO-desktop" "ros-$ROS_DISTRO-ros-gz" "ros-$ROS_DISTRO-joy"
   "ros-$ROS_DISTRO-rosbag2-storage-mcap" "ros-$ROS_DISTRO-tf2-eigen"
-  "ros-$ROS_DISTRO-foxglove-bridge"
 )
 
 opencv_version() {

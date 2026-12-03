@@ -138,21 +138,18 @@ def test_launch_args_cover_form(settings, tmp_path):
     cfg = dict(settings['sim'], joystick='local', record=False, extra_args='foo:=bar')
     args = sim.launch_args(cfg)
     assert 'joystick:=true' in args and 'record:=false' in args and 'foo:=bar' in args
-    env = sim.env(dict(cfg, foxglove=False, skip_px4_build=True))
-    assert env['FOXGLOVE'] == '0' and env['SKIP_PX4_BUILD'] == '1'
+    env = sim.env(dict(cfg, skip_px4_build=True))
+    assert env['SKIP_PX4_BUILD'] == '1'
 
 
 def test_study_list_and_validation(settings, tmp_path):
     ws = tmp_path / 'ros2_ws'
     ws.mkdir()
     (tmp_path / 'scenarios/studies').mkdir(parents=True)
-    (tmp_path / 'scenarios/tuning').mkdir(parents=True)
     (tmp_path / 'scenarios/studies/a.yaml').write_text('name: a')
-    (tmp_path / 'scenarios/tuning/tune_x.yaml').write_text('name: x')
-    (tmp_path / 'scenarios/tuning/s1.yaml').write_text('name: s1')  # scenario, not a tuning spec
     settings.set('workspace', str(ws))
     sim = SimControl(settings, lambda m: asyncio.sleep(0))
-    assert sim.studies() == ['scenarios/studies/a.yaml', 'scenarios/tuning/tune_x.yaml']
+    assert sim.studies() == ['scenarios/studies/a.yaml']
     with pytest.raises(RuntimeError):
         asyncio.run(sim.run_study('../../etc/passwd'))
     with pytest.raises(RuntimeError):

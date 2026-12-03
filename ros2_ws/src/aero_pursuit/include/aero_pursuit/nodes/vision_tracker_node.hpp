@@ -3,7 +3,6 @@
 #include "aero_pursuit/msg/target_bearing.hpp"
 #include "aero_pursuit/msg/target_detection.hpp"
 #include "aero_pursuit/perception/camera_model.hpp"
-#include "aero_pursuit/perception/roi_selector.hpp"
 #include "aero_pursuit/perception/appearance_model.hpp"
 #include "aero_pursuit/perception/track_verifier.hpp"
 #include "aero_pursuit/perception/vit_tracker.hpp"
@@ -56,8 +55,6 @@ private:
   };
 
   void onRgb(const std::shared_ptr<const Image> & rgb);
-  void onClick(const PointStamped & msg);
-  void onHover(const PointStamped & msg);
   /// Direct selection (GCS): ROI in pixels of the original image; width/height 0 => stop.
   void onSelection(const sensor_msgs::msg::RegionOfInterest & roi);
   void startTracking(const cv::Rect & box);
@@ -82,7 +79,6 @@ private:
     const std_msgs::msg::Header & header, const perception::VitTracker::Result & result,
     const std::optional<Localization> & loc);
   double debugScale() const {return debug_resize_ ? debug_scale_ : 1.0;}
-  cv::Point toImagePixel(const geometry_msgs::msg::Point & p) const;
 
   // Parameters (all tunable at runtime, except topics and the DNN backend)
   std::string camera_frame_;
@@ -102,7 +98,6 @@ private:
 
   // Estado
   std::unique_ptr<perception::VitTracker> tracker_;
-  perception::RoiSelector roi_;
   perception::PinholeIntrinsics rgb_intrinsics_;
   perception::PinholeIntrinsics depth_intrinsics_;
   /// Latest depth frames: RGB and depth come from different sensors,
@@ -140,8 +135,6 @@ private:
   /// image_compressed: JPEG input (remote pursuer), decoded into BGR8 Image messages.
   rclcpp::Subscription<sensor_msgs::msg::CompressedImage>::SharedPtr sub_rgb_compressed_, sub_depth_compressed_;
   rclcpp::Subscription<Image>::SharedPtr sub_depth_;
-  rclcpp::Subscription<PointStamped>::SharedPtr sub_click_;
-  rclcpp::Subscription<PointStamped>::SharedPtr sub_hover_;
   rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr sub_selection_;
   rclcpp::Publisher<PointStamped>::SharedPtr pub_target_;
   rclcpp::Publisher<msg::TargetBearing>::SharedPtr pub_bearing_;

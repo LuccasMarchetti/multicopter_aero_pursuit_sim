@@ -5,7 +5,7 @@
     Isaac (isaac/aero_world.py) publishes /clock, /camera*, /depth_camera*, /tf of the models
     and the ROS world /sim/* that the scenario runner drives (world_backend:=ros). The
     pursuer nodes are the same as in aero_pursuit_sim.launch.xml (local pursuer, raw images on
-    this host); the computer that only watches uses foxglove_bridge and the GCS over the network.
+    this host); the computer that only watches uses the GCS over the network.
 
       ros2 launch aero_pursuit isaac_world.launch.xml [scenario:=tuning/s3_figure8.yaml]
   -->
@@ -14,7 +14,6 @@
   <arg name="use_sim_time" default="true"/>
   <arg name="dnn_target" default="cpu"/>
   <arg name="xrce_agent" default="true" description="Micro-XRCE-DDS agent (UDP 8888) da PX4 SITL do Pegasus"/>
-  <arg name="foxglove" default="true" description="foxglove_bridge na porta 8765 (visualização remota)"/>
   <arg name="spectator" default="true" description="Câmera livre da GCS (aero_world.py renderiza só com visualizador)"/>
   <arg name="gcs_stream" default="true" description="Streamer de vídeo da GCS (contêiner aero-isaac-gcs); ocioso sem visualizador"/>
   <arg name="record" default="true"/>
@@ -30,9 +29,6 @@
   <arg name="output" default="screen"/>
 
   <executable cmd="MicroXRCEAgent udp4 -p 8888" name="xrce_agent" output="log" if="$(var xrce_agent)"/>
-  <node pkg="foxglove_bridge" exec="foxglove_bridge" name="foxglove_bridge" output="log" if="$(var foxglove)">
-    <param from="$(find-pkg-share aero_pursuit)/config/foxglove_bridge.yaml"/>
-  </node>
 
   <!-- Same camera mounting as the x500_gimbal_depth in Gazebo (aero_pursuit_sim.launch.xml);
        isaac/aero_world.py places its camera prims at these poses. -->

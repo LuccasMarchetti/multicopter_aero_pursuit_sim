@@ -16,19 +16,13 @@ namespace aero_pursuit::control
 {
 
 namespace pm = pursuit_mpc;
-static_assert(pm::NX == 7 && pm::NU == 4 && pm::NY == 13 && pm::NY_E == 9,
-  "mpc.cpp assumes x = [p_rel, v_rel, psi], u = [a, r], y = [x, bearing (2), u]");
+static_assert(pm::NX == 7 && pm::NU == 4 && pm::NY == 12 && pm::NY_E == 8,
+  "mpc.cpp assumes x = [p_rel, v_rel, psi], u = [a, r], y = [p_rel, v_rel, bearing (2), u]");
 
 namespace
 {
-constexpr int kPsi = 6;  // index of the heading in x (and in y)
+constexpr int kPsi = 6;  // index of the heading in x
 constexpr int kR = 3;    // index of the yaw rate in u
-constexpr int kBearing = 7;  // y[7], y[8]: cos(psi) - px/rho, sin(psi) - py/rho
-constexpr int kInputs = 9;   // y[9..12]: a, r
-
-/// yaw_mode with the visibility (field-of-view) constraint: 2 (LOS tracking + visibility) and
-/// 4 (perception-aware + visibility).
-bool fovMode(int mode) {return mode == 2 || mode == 4;}
 constexpr double kTwoPi = 2.0 * M_PI;
 
 double wrapAngle(double a)
@@ -113,18 +107,16 @@ double Mpc::param(const std::string & name, double fallback) const
 
 int Mpc::horizonSteps() const {return solver_->api.N;}
 double Mpc::horizonStep() const {return solver_->api.dt;}
-int Mpc::yawMode() const
+bool Mpc::perceptionAware() const
 {
-  return static_cast<int>(std::clamp(std::lround(param("yaw_mode", 0.0)), 0L, 4L));
+  return std::lround(param("yaw_mode", 0.0)) == 3;
 }
 
 std::string Mpc::label() const
 {
-  static const char * kYaw[] = {"no heading control", "LOS heading tracking",
-    "LOS heading tracking + visibility constraint", "perception-aware (PAMPC)",
-    "perception-aware + visibility constraint"};
   std::string text = "MPC N=" + std::to_string(solver_->api.N) + ", dt=" +
-    std::to_string(solver_->api.dt).substr(0, 5) + " s, heading: " + kYaw[yawMode()];
+    std::to_string(solver_->api.dt).substr(0, 5) + " s, heading: " +
+    (perceptionAware() ? "perception-aware (PAMPC)" : "no heading control");
   if (variants_.building()) {
     text += " (compiling " + variants_.buildingName() + ")";
   }
@@ -174,18 +166,15 @@ void Mpc::applyWeightsAndBounds()
   auto * dims = solver_->dims;
   auto * in = solver_->in;
   auto * out = solver_->out;
-  const int yaw_mode = yawMode();
 
-  // --- Cost weights (diagonal) of the residuals y = [p, v, psi, bearing (2), a, r]:
-  //   mode 0: no heading terms (the heading is not the MPC's); 1, 2 (LOS heading tracking): psi
-  //   against psi_ref; 3, 4 (perception-aware): the bearing residuals (relative heading optimized
-  //   by the solver).
-  const double q_psi = param("q_psi", pm::Q_PSI);
+  // --- Cost weights (diagonal) of the residuals y = [p, v, bearing (2), a, r]: the bearing
+  //   entries only in PAMPC (relative heading optimized by the solver); in the translational MPC
+  //   the heading is not the MPC's.
+  const double w_b = perceptionAware() ? param("q_psi", pm::Q_PSI) : 0.0;
   std::array<double, pm::NY> wy = {
     param("q_px", pm::Q_P[0]), param("q_py", pm::Q_P[1]), param("q_pz", pm::Q_P[2]),
     param("q_vx", pm::Q_V[0]), param("q_vy", pm::Q_V[1]), param("q_vz", pm::Q_V[2]),
-    (yaw_mode == 1 || yaw_mode == 2) ? q_psi : 0.0,
-    yaw_mode >= 3 ? q_psi : 0.0, yaw_mode >= 3 ? q_psi : 0.0,
+    w_b, w_b,
     param("r_ax", pm::R_A[0]), param("r_ay", pm::R_A[1]), param("r_az", pm::R_A[2]),
     param("r_r", pm::R_R)};
   const double q_f = param("q_f", pm::Q_F);
@@ -213,30 +202,10 @@ void Mpc::applyWeightsAndBounds()
     ocp_nlp_constraints_model_set(config, dims, in, out, k, "ubu", ubu.data());
   }
 
-  // --- Field of view (stages 1..N; stage 0 has none): h(x, c) <= 0 in yaw_mode 2, 4, else open.
-  const double half = (param("fov_deg", pm::FOV_DEG) / 2.0 - param("fov_margin_deg", pm::FOV_MARGIN_DEG)) *
-    M_PI / 180.0;
-  std::array<double, pm::NP> c = {std::tan(std::clamp(half, 0.02, 1.5))};
-  for (int k = 0; k <= N; ++k) {
-    solver_->api.update_params(solver_->capsule, k, c.data(), pm::NP);
-  }
-  std::array<double, pm::NH> lh, uh;
-  lh.fill(-pm::INFTY);
-  uh.fill(fovMode(yaw_mode) ? 0.0 : pm::INFTY);
-  const double w = param("w_fov", pm::W_FOV);
-  std::array<double, pm::NH> slack_w;
-  slack_w.fill(w);
-  for (int k = 1; k <= N; ++k) {
-    ocp_nlp_constraints_model_set(config, dims, in, out, k, "lh", lh.data());
-    ocp_nlp_constraints_model_set(config, dims, in, out, k, "uh", uh.data());
-    for (const char * field : {"zl", "zu", "Zl", "Zu"}) {  // L1 and L2 slack penalties
-      ocp_nlp_cost_model_set(config, dims, in, k, field, slack_w.data());
-    }
-  }
   params_dirty_ = false;
 }
 
-std::vector<Mpc::StateVec> Mpc::warmStart(const StateVec & x0)
+void Mpc::warmStart(const StateVec & x0)
 {
   const int N = solver_->api.N;
   const double DT = solver_->api.dt;
@@ -277,7 +246,6 @@ std::vector<Mpc::StateVec> Mpc::warmStart(const StateVec & x0)
   for (int k = 0; k < N; ++k) {
     ocp_nlp_out_set(s->config, s->dims, s->out, s->in, k, "u", us[k].data());
   }
-  return xs;
 }
 
 ControlCommand Mpc::compute(const PursuitState & state, double dt)
@@ -298,7 +266,7 @@ ControlCommand Mpc::compute(const PursuitState & state, double dt)
   auto * in = solver_->in;
   auto * out = solver_->out;
   const bool heading_known = std::isfinite(state.heading);
-  const int yaw_mode = heading_known ? yawMode() : 0;
+  const bool steer_heading = heading_known && perceptionAware();
 
   // 1) Initial state x0 = [p_rel; v_rel; psi]: equality constraint lbx_0 = ubx_0 = x0.
   const StateVec x0 = {
@@ -308,9 +276,8 @@ ControlCommand Mpc::compute(const PursuitState & state, double dt)
   ocp_nlp_constraints_model_set(config, dims, in, out, 0, "lbx", const_cast<double *>(x0.data()));
   ocp_nlp_constraints_model_set(config, dims, in, out, 0, "ubx", const_cast<double *>(x0.data()));
 
-  // 2) Initial guess (warm start) = previous plan shifted. Its positions are where the target
-  //    is expected to be seen; SQP-RTI also linearizes the field-of-view constraint around it.
-  const auto guess = warmStart(x0);
+  // 2) Initial guess (warm start) = previous plan shifted; Gauss-Newton linearizes around it.
+  warmStart(x0);
 
   // 3) Position reference: target `standoff` metres ahead along the current line of sight
   //    (horizontal in ref_horizontal mode), same velocity. Fixed over the horizon.
@@ -323,31 +290,17 @@ ControlCommand Mpc::compute(const PursuitState & state, double dt)
     Eigen::Vector3d::UnitX();
   const Eigen::Vector3d p_ref = state.standoff * los;
 
-  // 4) Heading reference psi_ref[k] = atan2 of the guessed p_rel[k] (DATA for the solver: the
-  //    problem stays linear), unwrapped along the horizon starting next to the measured heading.
-  std::vector<double> psi_ref(N + 1);
-  double prev = x0[kPsi];
-  for (int k = 0; k <= N; ++k) {
-    const double px = guess[k][0], py = guess[k][1];
-    const double bearing = std::hypot(px, py) > 0.3 ? std::atan2(py, px) : prev;
-    psi_ref[k] = prev + wrapAngle(bearing - prev);   // the nearest copy of bearing (unwrap)
-    prev = psi_ref[k];
+  // 4) yref per stage: [p_ref; v_rel = 0; bearing = 0 (aligned); a = 0; r = 0],
+  //    terminal: the first NY_E entries.
+  std::array<double, pm::NY> yref{};
+  for (int i = 0; i < 3; ++i) {
+    yref[i] = p_ref(i);
   }
-
-  // 5) yref per stage: [p_ref; v_rel = 0; psi_ref[k]; bearing = 0 (aligned); a = 0; r = 0],
-  //    terminal: the first NY_E entries. psi_ref only matters in modes 1, 2 (weight 0 otherwise).
   for (int k = 0; k <= N; ++k) {
-    std::array<double, pm::NY> yref{};
-    for (int i = 0; i < 3; ++i) {
-      yref[i] = p_ref(i);
-    }
-    yref[kPsi] = psi_ref[k];
-    static_assert(kBearing == pm::NX && kInputs == pm::NX + 2, "residual layout");
     ocp_nlp_cost_model_set(config, dims, in, k, "yref", yref.data());  // NY_E prefix at k = N
   }
 
-  // 6) Solve: one SQP-RTI iteration (the exact QP without the field of view; with it, the QP of
-  //    the constraint linearized at the guess).
+  // 5) Solve: one SQP-RTI iteration.
   status_ = solver_->api.solve(solver_->capsule);
   const Eigen::Vector3d v_chaser = state.v_target - state.v_rel;  // current pursuer velocity
   if (status_ != 0) {
@@ -365,17 +318,17 @@ ControlCommand Mpc::compute(const PursuitState & state, double dt)
     ocp_nlp_out_get(config, dims, out, k, "u", prev_u_[k].data());
   }
 
-  // 7) Apply the first input: acceleration and the velocity it leads to after one node cycle;
-  //    heading (yaw_mode >= 1) where r_0 takes it after one cycle, with r_0 as feedforward.
+  // 6) Apply the first input: acceleration and the velocity it leads to after one node cycle;
+  //    heading (PAMPC) where r_0 takes it after one cycle, with r_0 as feedforward.
   const auto & u0 = prev_u_[0];
   cmd.acceleration = Eigen::Vector3d(u0[0], u0[1], u0[2]);
   cmd.velocity = v_chaser + cmd.acceleration * dt;
-  if (yaw_mode >= 1) {
+  if (steer_heading) {
     cmd.yaw = wrapAngle(x0[kPsi] + u0[kR] * dt);
     cmd.yaw_rate = u0[kR];
   }
 
-  // 8) Predicted pursuer path relative to now: p_c[k] - p_c[0] = v_target k DT - (p_rel[k] - p_rel[0]).
+  // 7) Predicted pursuer path relative to now: p_c[k] - p_c[0] = v_target k DT - (p_rel[k] - p_rel[0]).
   cmd.predicted_path.reserve(N);
   for (int k = 1; k <= N; ++k) {
     const Eigen::Vector3d p_rel_k(prev_x_[k][0], prev_x_[k][1], prev_x_[k][2]);

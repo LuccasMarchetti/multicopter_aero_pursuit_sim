@@ -30,11 +30,9 @@ PROCESSES = {
                   '__node:=aero_pursuit_container' in a, 'aero_pursuit (container)'),
     'launch': (lambda c, a: re.search(r'ros2 launch aero_pursuit ', a) is not None, 'ros2 launch'),
     'joy': (lambda c, a: '__node:=joy_node' in a, 'joy (USB local)'),
-    'foxglove': (lambda c, a: c == 'foxglove_bridge', 'Foxglove bridge'),
 }
 
-LOG_FILES = ['aero_pursuit', 'gazebo_px4', 'gazebo', 'px4', 'xrce_agent', 'foxglove',
-             'gz_pose_tf']
+LOG_FILES = ['aero_pursuit', 'gazebo_px4', 'gazebo', 'px4', 'xrce_agent', 'gz_pose_tf']
 
 
 def bool_arg(v):
@@ -89,7 +87,6 @@ class SimControl:
             'GZ_RENDER_API': cfg['gz_render_api'],
             'PX4_QUIET': '1' if cfg['px4_quiet'] else '',
             'LOG_LEVEL': cfg['log_level'],
-            'FOXGLOVE': '1' if cfg['foxglove'] else '0',
             'AERO_SCENERY': cfg.get('scenery', 'none'),     # launch_gz_and_drones.sh
             # remote: no pursuer nodes here, JPEG/PNG images for the pursuer on another computer.
             'AERO_PURSUER_HOST': 'remote' if self.remote(cfg) else 'local',
@@ -214,16 +211,14 @@ class SimControl:
                   '--event-handlers console_direct+')
         return await self._run('build', ['bash', '-c', script], log_name='build', timeout=3600)
 
-    # -- batch studies / tuning ------------------------------------------------------
+    # -- batch studies ----------------------------------------------------------------
     def studies(self) -> list:
-        """Study and tuning files, relative to the repository root."""
+        """Study files, relative to the repository root."""
         repo = self.ws.parent
-        files = sorted((repo / 'scenarios/studies').glob('*.yaml')) + \
-            sorted((repo / 'scenarios/tuning').glob('tune_*.yaml'))
-        return [str(p.relative_to(repo)) for p in files]
+        return [str(p.relative_to(repo)) for p in sorted((repo / 'scenarios/studies').glob('*.yaml'))]
 
-    def _study_paths(self, path) -> tuple:
-        """(paths, tuning): one tuning file, or one or more studies run in cascade."""
+    def _study_paths(self, path) -> list:
+        """One or more studies, run in cascade."""
         paths = [path] if isinstance(path, str) else list(path)
         known = self.studies()
         for p in paths:
@@ -231,23 +226,15 @@ class SimControl:
                 raise RuntimeError(f'estudo desconhecido: {p}')
         if not paths:
             raise RuntimeError('no study chosen')
-        tuning = any('/tuning/' in p for p in paths)
-        if tuning and len(paths) > 1:
-            raise RuntimeError('tuning (tune_*.yaml) runs on its own, outside the cascade')
-        return paths, tuning
+        return paths
 
-    async def run_study(self, path, method: str = 'nm', max_evals: int = 0):
-        """run_study.py (one study or several in cascade) or tune_study.py (tune_*.yaml); log 'study'."""
+    async def run_study(self, path):
+        """run_study.py (one study or several in cascade); log 'study'."""
         if self.busy:
             raise RuntimeError(f'busy: {self.busy}')
-        paths, tuning = self._study_paths(path)
+        paths = self._study_paths(path)
         repo = self.ws.parent
-        argv = ['python3', str(self.ws / ('tune_study.py' if tuning else 'run_study.py')),
-                *[str(repo / p) for p in paths], '--keep-running']
-        if tuning:
-            argv += ['--method', method if method in ('nm', 'bo') else 'nm']
-            if max_evals > 0:
-                argv += ['--max-evals', str(int(max_evals))]
+        argv = ['python3', str(self.ws / 'run_study.py'), *[str(repo / p) for p in paths], '--keep-running']
         self.memory_logs['study'].clear()
         script = (f'source /opt/ros/{os.environ.get("ROS_DISTRO", "jazzy")}/setup.bash && '
                   f'source {shlex.quote(str(self.ws / "install/setup.bash"))} && '

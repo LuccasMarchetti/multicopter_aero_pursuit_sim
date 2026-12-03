@@ -46,7 +46,6 @@ SIM_DEFAULTS = {
     'joy_driver': 'game_controller_node',
     'log_level': 'warn',
     'gcs_stream': True,
-    'foxglove': False,
     'skip_px4_build': True,
     'gz_headless': True,
     'gz_render_api': 'opengl',

@@ -18,19 +18,12 @@ const PREFIX = 'mpc.params.';
 
 // Heading formulations (mpc.params.yaw_mode), with the work each one comes from.
 const YAW_MODES = [
-  { v: 0, name: 'No heading control', ref: '',
+  { v: 0, name: 'Translational MPC (no heading control)', ref: '',
     text: 'The MPC only plans the translation; the node keeps the heading it had when the chase started.' },
-  { v: 1, name: 'LOS heading tracking', ref: '',
-    text: 'The heading follows the line-of-sight bearing atan2(p_y, p_x) of the previous plan, given to the ' +
-      'solver as a reference (the problem stays a QP). Translation and heading are decoupled.' },
-  { v: 2, name: 'LOS heading tracking + visibility constraint', ref: 'Allibert et al., 2010',
-    text: 'As LOS heading tracking, plus a (soft) constraint keeping the target inside the horizontal field of view.' },
   { v: 3, name: 'Perception-aware (PAMPC)', ref: 'Falanga et al., 2018',
     text: 'The relative heading is optimized inside the solver: cost on cos ψ − p_x/ρ and sin ψ − p_y/ρ ' +
       '(the 1 − cos δ metric of Lee et al., 2010). The MPC may also move sideways to frame the target; ' +
       'a larger q_psi weighs framing more.' },
-  { v: 4, name: 'Perception-aware + visibility constraint', ref: 'Falanga et al., 2018; Allibert et al., 2010',
-    text: 'Perception-aware cost plus the visibility constraint.' },
 ];
 const REF_GEOMETRY = [
   { v: 1, name: 'Planar standoff (horizontal line of sight)',
@@ -61,14 +54,9 @@ const GROUP = {
     P('a_max_z', 'a_max_z', 'm/s²', 'Bound on |a_z|.', 2, [0.5, 6]),
   ],
   heading: [
-    P('q_psi', 'q_psi', '', 'Weight of the heading error (to the LOS bearing, or the framing cost in PAMPC).', 5, [0, 100]),
+    P('q_psi', 'q_psi', '', 'Weight of the framing cost (relative heading to the target).', 5, [0, 100]),
     P('r_r', 'r_r', '', 'Weight of the yaw rate (effort).', 0.5, [0, 5]),
     P('r_max', 'r_max', 'rad/s', 'Bound on the yaw rate |r|.', 1.2, [0.1, 3]),
-  ],
-  visibility: [
-    P('fov_deg', 'field of view', '°', 'Horizontal field of view of the camera.', 69, [30, 120]),
-    P('fov_margin_deg', 'margin', '°', 'Kept free on each side of the image (usable half angle = fov/2 − margin).', 8, [0, 20]),
-    P('w_fov', 'w_fov', '', 'Penalty on the slack of the soft constraint (how hard it is enforced).', 200, [0, 2000]),
   ],
 };
 const KNOWN = new Set(['yaw_mode', 'ref_horizontal', ...Object.values(GROUP).flat().map((p) => p.name)]);
@@ -183,7 +171,6 @@ export function controlPanel(ctl) {
     mpcBox.innerHTML = '';
     const yaw = Math.round(values.get('yaw_mode') ?? 0);
     const horizontal = (values.get('ref_horizontal') ?? 1) > 0.5 ? 1 : 0;
-    const visibility = yaw === 2 || yaw === 4;
     const free = [...values.keys()].filter((n) => !KNOWN.has(n)).sort();
     const freeBox = h('div', {});
     const nameIn = h('input', { type: 'text', placeholder: 'name', size: 16 });
@@ -209,9 +196,6 @@ export function controlPanel(ctl) {
         choice('yaw_mode', YAW_MODES, yaw),
         yaw === 0 ? hint('No heading parameters: the MPC does not command the heading.')
           : h('div', {}, h('div', { class: 'mpc-sub' }, 'Heading weights and bounds'), ...GROUP.heading.map((p) => paramRow(p)))),
-      visibility ? section('MPC: visibility constraint (field of view)',
-        hint('|lateral| ≤ tan(fov/2 − margin) · front for the target in the camera frame, at every stage; soft (slack penalized by w_fov), linearized by SQP-RTI around the previous plan.'),
-        ...GROUP.visibility.map((p) => paramRow(p))) : null,
       section('MPC: other parameters',
         hint('Any other mpc.params.<name> the MPC reads (param("name", default) in src/control/mpc.cpp).'),
         free.length ? freeBox : hint('None.'),

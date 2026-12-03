@@ -69,7 +69,7 @@ class ScenarioStore:
             except (OSError, yaml.YAMLError) as e:
                 doc = {'description': f'invalid YAML: {e}'}
             if not isinstance(doc, dict) or 'scenarios' in doc or 'variants' in doc:
-                continue        # study/tuning files (tuning/tune_*.yaml)
+                continue        # study files
             out.append({'file': self._rel(p), 'name': doc.get('name', p.stem),
                         'description': doc.get('description', ''),
                         'mtime': p.stat().st_mtime,

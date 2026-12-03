@@ -21,24 +21,18 @@ namespace aero_pursuit::control
 /// Model (7 states, ENU, discrete step dt of the active solver):
 ///   x = [p_rel; v_rel; psi],  u = [a_chaser; r],  x[k+1] = A x[k] + B u[k]
 ///   (target at constant velocity; psi = pursuer heading, decoupled from the translation)
-/// Cost (NONLINEAR_LS): position error to the standoff point, relative velocity -> 0, heading
-/// error (yaw_mode >= 1: to the predicted line of sight, or the relative heading inside the
-/// solver), acceleration and yaw-rate effort.
-/// Constraints: |a_i| <= a_max, |r| <= r_max; yaw_mode 2, 4: target inside the camera's
-/// horizontal field of view (soft, nonlinear, linearized by SQP-RTI).
+/// Cost (NONLINEAR_LS): position error to the standoff point, relative velocity -> 0, in PAMPC
+/// the relative heading to the target, acceleration and yaw-rate effort.
+/// Constraints: |a_i| <= a_max, |r| <= r_max.
 ///
 /// yaw_mode (mpc.params.yaw_mode):
-///   0 = no heading control (heading held by the node, no yaw command);
-///   1 = LOS heading tracking: psi follows the line-of-sight bearing atan2 of the previous plan
-///       (a reference given as data, so the problem stays a QP);
-///   2 = 1 + visibility constraint (target inside the horizontal field of view; Allibert 2010);
+///   0 = translational MPC: no heading control (heading held by the node, no yaw command);
 ///   3 = perception-aware (PAMPC, Falanga 2018): the relative heading is optimized inside the
-///       solver, cost on cos(psi) - px/rho, sin(psi) - py/rho (the 1 - cos metric of Lee 2010);
-///   4 = 3 + visibility constraint.
+///       solver, cost on cos(psi) - px/rho, sin(psi) - py/rho (the 1 - cos metric of Lee 2010).
 ///
 /// GCS numbers (`mpc.params.<name>`, setParameter): q_px q_py q_pz, q_vx q_vy q_vz, r_ax r_ay r_az,
-/// q_f, a_max_xy, a_max_z, ref_horizontal, N, dt, yaw_mode, q_psi, r_r, r_max, fov_deg,
-/// fov_margin_deg, w_fov. Unset names use the defaults compiled from pursuit_ocp.py.
+/// q_f, a_max_xy, a_max_z, ref_horizontal, N, dt, yaw_mode, q_psi, r_r, r_max. Unset names use
+/// the defaults compiled from pursuit_ocp.py.
 class Mpc
 {
 public:
@@ -68,8 +62,8 @@ public:
   /// Horizon of the active solver.
   int horizonSteps() const;
   double horizonStep() const;
-  /// Active yaw mode (0..4).
-  int yawMode() const;
+  /// yaw_mode == 3 (PAMPC); otherwise the translational MPC.
+  bool perceptionAware() const;
 
 private:
   struct Solver;  ///< One acados solver instance (capsule + handles) of an AcadosApi (mpc.cpp)
@@ -78,11 +72,10 @@ private:
 
   /// Value of a GCS parameter, or `fallback` if the name was never set.
   double param(const std::string & name, double fallback) const;
-  /// Writes the weights (W, W_e), the input bounds and the field-of-view constraint data.
+  /// Writes the weights (W, W_e) and the input bounds.
   void applyWeightsAndBounds();
-  /// Initial guess = previous plan shifted one step (or a constant-velocity guess); returns the
-  /// guessed states x[0..N], whose positions also give the heading references.
-  std::vector<StateVec> warmStart(const StateVec & x0);
+  /// Initial guess = previous plan shifted one step (or a constant-velocity guess).
+  void warmStart(const StateVec & x0);
 
   std::map<std::string, double> params_;
   bool params_dirty_ = true;  ///< GCS numbers changed: rewrite them before the next solve

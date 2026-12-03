@@ -1,15 +1,12 @@
 #!/bin/bash
-# Sessão tmux completa: Gazebo + PX4 SITL, MicroXRCEAgent, Foxglove Bridge e o
+# Sessão tmux completa: Gazebo + PX4 SITL, MicroXRCEAgent e o
 # container do aero_pursuit (bridge, visão, estimação, controle, gravação).
 #
 # Uso: ./start_simulation.sh [argumentos extras do launch]
-#   ./start_simulation.sh yaw_mode:=hold
-#   ./start_simulation.sh training:=true evader_policy:=random
 #   ./start_simulation.sh record:=false
 #   SCENARIO=figure8_basic ./start_simulation.sh   (cenário de <repo>/scenarios, inicia sozinho)
 # Variáveis: WORLD_NAME (padrão lawn), SKIP_PX4_BUILD=1, LOG_LEVEL (padrão warn),
-#   XRCE_VERBOSE (0-6, padrão 3 = avisos), GZ_SIM_VERBOSE, GZ_RENDER_API, GZ_HEADLESS,
-#   FOXGLOVE_ALL_TOPICS=1 (anuncia também as imagens cruas no Foxglove),
+#   XRCE_VERBOSE (0-6, padrão 3 = avisos), GZ_SIM_VERBOSE, GZ_RENDER_API, GZ_HEADLESS
 # Encerrar: fechar a sessão (prefixo + :kill-session) ou ./stop_simulation.sh
 # Alternativa sem tmux, com um arquivo de log por processo: ./sim_manager.sh
 
@@ -19,9 +16,6 @@ WORLD_NAME=${WORLD_NAME:-lawn}
 LAUNCH_ARGS="$*"
 LOG_LEVEL=${LOG_LEVEL:-warn}
 XRCE_VERBOSE=${XRCE_VERBOSE:-3}
-# Bridge com fila curta e sem imagens cruas (config/foxglove_bridge.yaml).
-FOXGLOVE_ARGS="--params-file $WS_PATH/src/aero_pursuit/config/foxglove_bridge.yaml"
-[ "${FOXGLOVE_ALL_TOPICS:-0}" = "1" ] && FOXGLOVE_ARGS+=" -p topic_whitelist:=\"['.*']\""
 
 if ! command -v tmux &> /dev/null; then
   echo "tmux is not installed. Installing..."
@@ -67,9 +61,6 @@ tmux set-hook -t $SESSION session-closed "run-shell -b 'setsid -f $CLEANUP > /de
 # Serviços de fundo
 tmux new-window -d -t $SESSION -n 'Services' -c "$WS_PATH"
 tmux send-keys -t $SESSION:Services "MicroXRCEAgent udp4 -p 8888 -v $XRCE_VERBOSE" C-m
-tmux split-window -v -t $SESSION:Services -c "$WS_PATH"
-tmux send-keys -t $SESSION:Services.1 "source $WS_PATH/install/setup.bash && \
-  ros2 run foxglove_bridge foxglove_bridge --ros-args $FOXGLOVE_ARGS --log-level $LOG_LEVEL" C-m
 
 # O ros_gz_bridge roda como componente no container do aero_pursuit
 # (config/gz_bridge_<mundo>.yaml), com comunicação intra-processo para as imagens.

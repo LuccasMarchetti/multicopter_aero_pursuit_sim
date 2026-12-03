@@ -34,9 +34,4 @@ A leg can also name a trajectory of the `trajectories:` library (shared by sever
 |---|---|
 | `figure8_basic.yaml` | Figure 8 forever, vision, automatic acquisition |
 | `chained_laps.yaml` | Several legs in a row (square, circle, zigzag, hovers, helix) |
-| `helix_climb.yaml` | Helix climbing from 5 to 13 m: turning and climbing at once |
-| `lissajous_fast.yaml` | Lissajous at 4 m/s, close to the 3 m/s² limit of the target |
-| `takeoff_chase.yaml` | Target on the ground takes off and flees in a zigzag |
-| `random_evasive.yaml` | Random route (fixed seed): abrupt direction and height changes |
-| `depth_range_probe.yaml`, `roi_probe_x3.yaml` | Pursuer starts facing away; the target approaches from 34 m (ROI and depth range) |
-| `tuning/s1..s4` | Controller tuning set: hover, line, figure 8, zigzag |
+| `tuning/s2..s4` | Line, figure 8 and zigzag (base of the study trajectories) |

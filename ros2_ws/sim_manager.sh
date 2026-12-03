@@ -3,7 +3,7 @@
 # start_simulation.sh/tmux). Each process runs in the background, in its own process group,
 # with its output in a separate log file:
 #
-#   <repo>/logs/<date_time>/{gazebo_px4,xrce_agent,foxglove,aero_pursuit}.log
+#   <repo>/logs/<date_time>/{gazebo_px4,xrce_agent,aero_pursuit}.log
 #   <repo>/logs/<date_time>/ros/        (per-process ROS 2 logs, ROS_LOG_DIR)
 #   <repo>/logs/latest -> current run
 #
@@ -18,8 +18,7 @@
 #
 # Variables: SCENARIO (file in <repo>/scenarios, run at start), WORLD_NAME (lawn), LOG_LEVEL (warn),
 #            XRCE_VERBOSE (3), SKIP_PX4_BUILD, GZ_SIM_VERBOSE, GZ_RENDER_API, GZ_HEADLESS,
-#            FOXGLOVE=0 (no bridge), FOXGLOVE_ALL_TOPICS=1 (raw images), AERO_BASE_DRONES (target
-#            drones of the base world, default "X4:x4:5:-2:1").
+#            AERO_BASE_DRONES (target drones of the base world, default "X4:x4:5:-2:1").
 
 set -u
 WS_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +28,7 @@ LOG_ROOT=${LOG_ROOT:-$REPO_ROOT/logs}
 WORLD_NAME=${WORLD_NAME:-lawn}
 LOG_LEVEL=${LOG_LEVEL:-warn}
 XRCE_VERBOSE=${XRCE_VERBOSE:-3}
-PROCS=(gazebo_px4 xrce_agent foxglove aero_pursuit)
+PROCS=(gazebo_px4 xrce_agent aero_pursuit)
 
 # shellcheck source=scenario_env.sh
 source "$WS_PATH/scenario_env.sh"
@@ -102,14 +101,6 @@ cmd_start() {
 
   echo "Starting the simulation ($WORLD_NAME, logs in $dir):"
   spawn xrce_agent "MicroXRCEAgent udp4 -p 8888 -v $XRCE_VERBOSE"
-  # Fila curta e sem imagens cruas (config/foxglove_bridge.yaml). FOXGLOVE=0 não o
-  # inicia (a GCS web dispensa o Foxglove).
-  if [ "${FOXGLOVE:-1}" = "1" ]; then
-    local fox_args="--params-file $WS_PATH/src/aero_pursuit/config/foxglove_bridge.yaml"
-    [ "${FOXGLOVE_ALL_TOPICS:-0}" = "1" ] && fox_args+=" -p topic_whitelist:=\"['.*']\""
-    spawn foxglove "$setup && ros2 run foxglove_bridge foxglove_bridge \
---ros-args $fox_args --log-level $LOG_LEVEL"
-  fi
   spawn gazebo_px4 "cd $WS_PATH && ./launch_gz_and_drones.sh $WORLD_NAME" "$dir/px4.stdin"
   spawn aero_pursuit "$setup && ros2 launch aero_pursuit aero_pursuit_sim.launch.xml \
 world_name:=$WORLD_NAME log_level:=$LOG_LEVEL dataset_dir:=$REPO_ROOT/datasets $scenario_args $*"
@@ -142,7 +133,7 @@ cmd_stop() {
   dir=$(run_dir)
   [ -n "$dir" ] || { echo "No run recorded."; return 0; }
   # Ordem inversa: o aero_pursuit fecha o rosbag antes de o Gazebo sumir.
-  for p in aero_pursuit foxglove gazebo_px4 xrce_agent; do
+  for p in aero_pursuit gazebo_px4 xrce_agent; do
     if is_running "$p"; then
       echo "Stopping $p..."
       stop_group "$dir/$p.pid"

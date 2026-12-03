@@ -13,8 +13,8 @@ STOP_TIMEOUT=${STOP_TIMEOUT:-10}
 
 # modo do pgrep;padrão;sinal gracioso
 # Os padrões -f são ancorados no executável (^...): sem isso, qualquer comando que só
-# cite o nome (vim launch_gz_and_drones.sh, git diff, o editor com foxglove_bridge.yaml
-# aberto, o shell de quem chamou este script) também seria encerrado.
+# cite o nome (vim launch_gz_and_drones.sh, git diff, o shell de quem chamou este script)
+# também seria encerrado.
 PATTERNS=(
   # faz a própria limpeza (PX4 -> gz -> SIGKILL)
   "-f;^[^ ]*bash [^ ]*launch_gz_and_drones\.sh( |$);TERM"
@@ -23,8 +23,6 @@ PATTERNS=(
   "-x;px4;INT"
   "-f;^(ruby[^ ]* [^ ]*/)?gz sim;TERM"
   "-x;MicroXRCEAgent;TERM"
-  "-x;foxglove_bridge;TERM"
-  "-f;^[^ ]*python[0-9.]* [^ ]*ros2 run foxglove_bridge;TERM"
   "-f;^([^ ]*gdbserver [^ ]+ )?[^ ]*/component_container_mt .*__node:=aero_pursuit_container;TERM"
   "-f;^[^ ]*/(game_controller_node|joy_node) .*__node:=joy_node;TERM"
   "-f;^[^ ]*/static_transform_publisher .*__node:=camera_(link|optical)_tf;TERM"

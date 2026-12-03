@@ -3,7 +3,7 @@ browsers over WebSocket with congestion control.
 
 Minimum latency by construction: each client acknowledges (ack) every received frame;
 with more than `max_inflight` unacknowledged frames, new ones are dropped instead
-of queued (the queue is what caused the ~20 s in Foxglove) and the client waits for the
+of queued (a queue would build up seconds of delay) and the client waits for the
 next keyframe, requested right away from the encoder. In adaptive mode the encoder
 bitrate follows the measured bandwidth of the worst client.
 """

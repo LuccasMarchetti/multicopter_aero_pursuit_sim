@@ -23,7 +23,7 @@ ENV RUSTICL_ENABLE=radeonsi,iris
 RUN apt-get update && apt-get install -y --no-install-recommends \
       # Gazebo Harmonic + bridges (Jazzy vendor)
       ros-${ROS_DISTRO}-ros-gz ros-${ROS_DISTRO}-rosbag2-storage-mcap ros-${ROS_DISTRO}-tf2-eigen \
-      ros-${ROS_DISTRO}-joy ros-${ROS_DISTRO}-foxglove-bridge ros-${ROS_DISTRO}-eigen3-cmake-module \
+      ros-${ROS_DISTRO}-joy ros-${ROS_DISTRO}-eigen3-cmake-module \
       # Workspace build (mounted as a volume)
       build-essential cmake git python3-colcon-common-extensions libeigen3-dev libyaml-cpp-dev \
       # GStreamer (GCS video streamer): VA-API, x264/x265, JPEG
@@ -115,7 +115,7 @@ RUN ldconfig \
  && chown -R "$uid:$gid" /home/aero
 COPY docker/entrypoint.sh /usr/local/bin/aero
 ENV ROS_DISTRO=${ROS_DISTRO} PX4_DIR=/opt/PX4-Autopilot SKIP_PX4_BUILD=1 ACADOS_ROOT=/opt/acados \
-    AERO_REPO=/home/aero/aero_pursuit GZ_HEADLESS=1 FOXGLOVE=0
+    AERO_REPO=/home/aero/aero_pursuit GZ_HEADLESS=1
 USER aero
 WORKDIR /home/aero/aero_pursuit
 ENTRYPOINT ["/usr/local/bin/aero"]

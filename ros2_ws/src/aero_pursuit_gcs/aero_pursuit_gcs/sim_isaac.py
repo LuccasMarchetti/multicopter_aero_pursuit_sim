@@ -23,14 +23,13 @@ ISAAC_PROCESSES = {
     'container': (lambda c, a: 'component_container' in a and
                   '__node:=aero_isaac_container' in a, 'aero_pursuit (container)'),
     'launch': PROCESSES['launch'],
-    'foxglove': PROCESSES['foxglove'],
 }
 
 # Launch arguments of isaac_world.launch.xml taken from the form (name in the form -> launch).
 ISAAC_LAUNCH_ARGS = {
                      'dnn_target': 'dnn_target', 'record_mode': 'record_mode',
                      'log_level': 'log_level'}
-ISAAC_BOOL_ARGS = ('record', 'gcs_stream', 'foxglove')
+ISAAC_BOOL_ARGS = ('record', 'gcs_stream')
 
 
 class IsaacSimControl(SimControl):
@@ -108,19 +107,14 @@ class IsaacSimControl(SimControl):
         await self._run('stop', [str(self.ws / 'isaac_ros.sh'), 'stop'], timeout=30)
         return await self._run('stop', self.host_cmd('down'), timeout=60)
 
-    async def run_study(self, path, method: str = 'nm', max_evals: int = 0):
+    async def run_study(self, path):
         if self.busy:
             raise RuntimeError(f'busy: {self.busy}')
-        paths, tuning = self._study_paths(path)
+        paths = self._study_paths(path)
         if not self.running():
             raise RuntimeError('start the simulation first (the study uses the Isaac one: --external-sim)')
         repo = self.ws.parent
-        argv = ['ros2', 'run', 'aero_pursuit', 'tune_study.py' if tuning else 'run_study.py',
-                *[str(repo / p) for p in paths], '--external-sim']
-        if tuning:
-            argv += ['--method', method if method in ('nm', 'bo') else 'nm']
-            if max_evals > 0:
-                argv += ['--max-evals', str(int(max_evals))]
+        argv = ['ros2', 'run', 'aero_pursuit', 'run_study.py', *[str(repo / p) for p in paths], '--external-sim']
         self.memory_logs['study'].clear()
         env = dict(os.environ, PYTHONUNBUFFERED='1')
         old_ws, self.ws = self.ws, repo      # cwd: repository root (datasets/, scenarios/)

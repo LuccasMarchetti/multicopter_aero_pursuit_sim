@@ -9,7 +9,7 @@ WS_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ $# -ge 1 ] || { sed -n 2,6p "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 export SCENARIO=$1
 shift
-export SKIP_PX4_BUILD=${SKIP_PX4_BUILD:-1} FOXGLOVE=${FOXGLOVE:-0}
+export SKIP_PX4_BUILD=${SKIP_PX4_BUILD:-1}
 [ -n "${GUI:-}" ] || export GZ_HEADLESS=1
 "$WS_PATH/sim_manager.sh" stop > /dev/null 2>&1 || true
 exec "$WS_PATH/sim_manager.sh" start record:=true joystick:=false "$@"

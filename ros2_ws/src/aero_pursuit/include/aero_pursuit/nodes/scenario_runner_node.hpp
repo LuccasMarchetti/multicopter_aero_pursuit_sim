@@ -38,7 +38,7 @@ namespace aero_pursuit
 /// through Offboard velocity setpoints.
 ///
 /// Interface: service ~/command (aero_pursuit/srv/ScenarioCommand), /scenario/status
-/// (5 Hz + transitions), /scenario/paths (latched MarkerArray, Foxglove) and TFs
+/// (5 Hz + transitions), /scenario/paths (latched MarkerArray, recorded for the analysis) and TFs
 /// `<world> -> <drone>` of the models inserted by the scenario.
 class ScenarioRunnerNode : public rclcpp::Node
 {

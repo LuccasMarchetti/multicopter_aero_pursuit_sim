@@ -49,8 +49,6 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
   const auto bearing_topic = declare_parameter<std::string>("bearing_topic", "/target_bearing");
   const auto detection_topic = declare_parameter<std::string>("detection_topic", "/target_detection");
   const auto debug_topic = declare_parameter<std::string>("debug_image_topic", "/camera/segmented_bb");
-  const auto click_topic = declare_parameter<std::string>("click_topic", "/foxglove/cursor/click");
-  const auto hover_topic = declare_parameter<std::string>("hover_topic", "/foxglove/cursor/hover");
   const auto selection_topic = declare_parameter<std::string>("selection_topic", "/target_selection");
   camera_frame_ = declare_parameter<std::string>("camera_frame", "camera_optical");
 
@@ -159,10 +157,6 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
       if (depth_intrinsics_.valid()) {sub_depth_info_.reset();}
     });
 
-  sub_click_ = create_subscription<PointStamped>(
-    click_topic, 10, [this](const PointStamped & msg) {onClick(msg);});
-  sub_hover_ = create_subscription<PointStamped>(
-    hover_topic, rclcpp::SensorDataQoS(), [this](const PointStamped & msg) {onHover(msg);});
   sub_selection_ = create_subscription<sensor_msgs::msg::RegionOfInterest>(
     selection_topic, 10,
     [this](const sensor_msgs::msg::RegionOfInterest & msg) {onSelection(msg);});
@@ -304,26 +298,8 @@ rcl_interfaces::msg::SetParametersResult VisionTrackerNode::onParameters(
   return result;
 }
 
-cv::Point VisionTrackerNode::toImagePixel(const geometry_msgs::msg::Point & p) const
-{
-  // Clicks arrive in debug image coordinates (possibly downscaled).
-  const double s = debugScale();
-  return {cvRound(p.x / s), cvRound(p.y / s)};
-}
-
-void VisionTrackerNode::onClick(const PointStamped & msg)
-{
-  const auto box = roi_.onClick(toImagePixel(msg.point));
-  if (!box) {
-    tracker_->stop();  // A new selection interrupts the current tracking
-    return;
-  }
-  startTracking(*box);
-}
-
 void VisionTrackerNode::onSelection(const sensor_msgs::msg::RegionOfInterest & roi)
 {
-  roi_.reset();
   if (roi.width == 0 || roi.height == 0) {
     tracker_->stop();
     RCLCPP_INFO(get_logger(), "Tracking stopped by the GCS");
@@ -353,11 +329,6 @@ void VisionTrackerNode::startTracking(const cv::Rect & requested)
     RCLCPP_ERROR(get_logger(), "Error starting TrackerVit: %s", e.what());
     tracker_->stop();
   }
-}
-
-void VisionTrackerNode::onHover(const PointStamped & msg)
-{
-  roi_.onHover(toImagePixel(msg.point));
 }
 
 bool VisionTrackerNode::processingDue()
@@ -661,7 +632,7 @@ void VisionTrackerNode::publishDebug(
   const std_msgs::msg::Header & header, const VitTracker::Result & result,
   const std::optional<Localization> & loc)
 {
-  // Original resolution or a downscaled copy (less bandwidth to Foxglove and less CPU).
+  // Original resolution or a downscaled copy (less bandwidth and less CPU).
   const double scale = debugScale();
   if (scale < 1.0) {
     cv::resize(frame_bgr_, debug_buf_, cv::Size(), scale, scale, cv::INTER_AREA);
@@ -677,11 +648,7 @@ void VisionTrackerNode::publishDebug(
   const double font = 0.7 * std::max(scale, 0.5);
   const cv::Point banner(15, 30);
 
-  if (roi_.drawing()) {
-    cv::rectangle(debug_buf_, scaled(roi_.preview()), cv::Scalar(0, 200, 255), 2);
-    perception::drawLabel(debug_buf_, "Click again to confirm box", banner, font,
-      cv::Scalar(0, 200, 255));
-  } else if (!tracker_->active()) {
+  if (!tracker_->active()) {
     perception::drawLabel(debug_buf_, "Click to start ROI box...", banner, font,
       cv::Scalar(0, 255, 255));
   } else if (result.status == VitTracker::Status::kLost) {

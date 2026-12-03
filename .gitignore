@@ -53,3 +53,15 @@ isaac/assets/
 
 # Per-run configs expanded by the TCC video scenarios
 scenarios/videos_tcc/_runs/
+
+# Local-only knowledge tools: never on GitHub
+graphify-out/
+.graphify*
+.obsidian/
+*.canvas
+
+# Rendered videos and frames (regenerate with tools/videos/)
+*.mp4
+*.avi
+*.mkv
+*.mov

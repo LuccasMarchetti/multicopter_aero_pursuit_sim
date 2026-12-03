@@ -26,8 +26,6 @@ struct AcadosApi
   void * (*get_dims)(void * capsule) = nullptr;
   void * (*get_in)(void * capsule) = nullptr;
   void * (*get_out)(void * capsule) = nullptr;
-  /// Stage parameters p (here c = tan(usable half field of view)), stage 0..N.
-  int (*update_params)(void * capsule, int stage, double * p, int np) = nullptr;
 };
 
 /// The variant compiled with the package (default N/DT of pursuit_ocp.py; generated

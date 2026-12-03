@@ -14,7 +14,7 @@ namespace aero_pursuit
 {
 
 /// Converts the Gazebo model poses (Pose_V on /world/<w>/dynamic_pose/info)
-/// into TFs `world_frame -> <model>` for visualization (Foxglove) and for the
+/// into TFs `world_frame -> <model>` for visualization and for the
 /// omniscient mode. Only publishes the listed models, stamped with simulation time
 /// (consistent with the ros_gz_bridge images) and at a limited rate.
 class GazeboTfBridgeNode : public rclcpp::Node

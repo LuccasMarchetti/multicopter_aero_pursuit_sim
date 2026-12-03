@@ -438,7 +438,7 @@ foreach(model object_tracking_vittrack_2023sep.onnx nanotrackv2_nanotrack_backbo
     dasiamrpn_kernel_cls1.onnx)
   install(FILES models/${model} DESTINATION share/${PROJECT_NAME}/models OPTIONAL)
 endforeach()
-install(PROGRAMS scripts/run_study.py scripts/analyze_study.py scripts/view_trajectories.py scripts/tune_study.py
+install(PROGRAMS scripts/run_study.py scripts/analyze_study.py scripts/view_trajectories.py
   scripts/probe_acquisition.py scripts/calibrate_model_box.py scripts/image_error.py
   DESTINATION lib/${PROJECT_NAME})
 

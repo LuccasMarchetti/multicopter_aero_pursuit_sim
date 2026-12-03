@@ -1,17 +1,14 @@
-// Simulation tab -> batch studies (run_study.py), SITL tuning (tune_study.py) and the cascade
+// Simulation tab -> batch studies (run_study.py) and the cascade
 // queue (several studies in sequence on the same simulation).
 
-import { h, button, select, textInput, toast, section } from './ui.js';
+import { h, button, select, toast, section } from './ui.js';
 
 export function studiesPanel(ctl, { run, showLog }) {
-  // Batch studies (run_study.py) and SITL tuning (tune_study.py).
   const studySel = select({ label: 'File', options: [] });
-  const methodSel = select({ label: 'Optimizer', options: [['nm', 'Nelder–Mead'], ['bo', 'Bayesian']] });
-  const evalsIn = textInput({ label: 'Evaluations (0 = from the file)', value: '0', type: 'number' });
   const refreshStudies = () => ctl.req('study.list').then((l) => studySel.setOptions(l)).catch(() => {});
   const runStudy = () => {
     showLog('study');
-    run('study.run', { path: studySel.get(), method: methodSel.get(), max_evals: Number(evalsIn.get()) || 0 });
+    run('study.run', { path: studySel.get() });
   };
   // Cascade: several studies in sequence on the same simulation (run_study.py a.yaml b.yaml ...).
   let queue = [];
@@ -29,7 +26,6 @@ export function studiesPanel(ctl, { run, showLog }) {
   const addQueue = () => {
     const p = studySel.get();
     if (!p) return;
-    if (p.includes('/tuning/')) { toast('tuning (tune_*.yaml) runs alone, outside the cascade', 'error'); return; }
     queue.push(p); saveQueue(); renderQueue();
   };
   const runQueue = () => {
@@ -62,14 +58,14 @@ export function studiesPanel(ctl, { run, showLog }) {
   ctl.on('open', poll);
 
 
-  return section('Batch studies and tuning',
-    h('p', { class: 'muted' }, 'scenarios/studies/*.yaml runs run_study.py; scenarios/tuning/tune_*.yaml runs batch tuning (tune_study.py) in SITL. Output in the "study" log and in datasets/.'),
-    studySel, h('div', { class: 'row wrap' }, methodSel, evalsIn),
+  return section('Batch studies',
+    h('p', { class: 'muted' }, 'scenarios/studies/*.yaml runs run_study.py. Output in the "study" log and in datasets/.'),
+    studySel,
     h('h4', {}, 'Progress'), bar, progText,
     h('div', { class: 'row wrap' }, button('▶ Run study', runStudy, 'primary'),
       button('■ Interrupt', () => run('study.cancel'), 'danger'), button('↻', refreshStudies, 'small')),
     h('h4', {}, 'Cascade (study queue)'),
-    h('p', { class: 'muted' }, 'The queued studies run one after the other on the same simulation, each with its own folder and summary.csv. A file with "studies: [...]" (e.g. cascata_exemplo.yaml) is already a cascade.'),
+    h('p', { class: 'muted' }, 'The queued studies run one after the other on the same simulation, each with its own folder and summary.csv. A file with "studies: [...]" is already a cascade.'),
     h('div', { class: 'row wrap' }, button('+ Add to queue', addQueue),
       button('▶ Run queue', runQueue, 'primary'), button('Clear queue', () => { queue = []; saveQueue(); renderQueue(); }, 'small')),
     queueBox);

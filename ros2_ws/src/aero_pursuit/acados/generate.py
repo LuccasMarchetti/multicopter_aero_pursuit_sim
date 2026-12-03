@@ -31,11 +31,8 @@ constexpr int N = {N};          // default horizon steps (the compiled-in varian
 constexpr double DT = {DT!r};   // default step [s]
 constexpr int NX = {NX};        // state  [p_rel, v_rel, psi]
 constexpr int NU = {NU};        // input  [a_chaser, r]
-constexpr int NY = {NY};        // stage cost residuals [x; bearing (2); u]
-constexpr int NY_E = {NY_E};    // terminal cost residuals [x; bearing (2)]
-constexpr int NP = {NP};        // stage parameter: c = tan(usable half field of view)
-constexpr int NH = {NH};        // field-of-view inequalities (stages 1..N)
-constexpr double INFTY = {INFTY!r};  // acados "no bound"
+constexpr int NY = {NY};        // stage cost residuals [p_rel; v_rel; bearing (2); u]
+constexpr int NY_E = {NY_E};    // terminal cost residuals [p_rel; v_rel; bearing (2)]
 
 // Initial weights / limits (defaults of the GCS mpc.params.* names)
 constexpr double Q_P[3] = {{{Q_P}}};
@@ -46,9 +43,6 @@ constexpr double A_MAX[3] = {{{A_MAX}}};
 constexpr double Q_PSI = {Q_PSI!r};
 constexpr double R_R = {R_R!r};
 constexpr double R_MAX = {R_MAX!r};
-constexpr double FOV_DEG = {FOV_DEG!r};
-constexpr double FOV_MARGIN_DEG = {FOV_MARGIN_DEG!r};
-constexpr double W_FOV = {W_FOV!r};
 }}  // namespace aero_pursuit::control::pursuit_mpc
 """
 
@@ -76,8 +70,6 @@ const AcadosApi & defaultAcadosApi()
     [](void * c) -> void * {{return {n}_acados_get_nlp_dims(static_cast<C *>(c));}},
     [](void * c) -> void * {{return {n}_acados_get_nlp_in(static_cast<C *>(c));}},
     [](void * c) -> void * {{return {n}_acados_get_nlp_out(static_cast<C *>(c));}},
-    [](void * c, int stage, double * p, int np) {{
-      return {n}_acados_update_params(static_cast<C *>(c), stage, p, np);}},
   }};
   return api;
 }}
@@ -115,9 +107,8 @@ def main():
         return
 
     (out / "pursuit_mpc_dims.hpp").write_text(
-        DIMS.format(N=n, DT=dt, NX=P.NX, NU=P.NU, NY=P.NY, NY_E=P.NY_E, NP=P.NP, NH=P.NH,
-                    INFTY=P.INFTY, Q_F=P.Q_F, Q_PSI=P.Q_PSI, R_R=P.R_R, R_MAX=P.R_MAX,
-                    FOV_DEG=P.FOV_DEG, FOV_MARGIN_DEG=P.FOV_MARGIN_DEG, W_FOV=P.W_FOV,
+        DIMS.format(N=n, DT=dt, NX=P.NX, NU=P.NU, NY=P.NY, NY_E=P.NY_E,
+                    Q_F=P.Q_F, Q_PSI=P.Q_PSI, R_R=P.R_R, R_MAX=P.R_MAX,
                     **{k: ", ".join(repr(float(v)) for v in getattr(P, k))
                        for k in ("Q_P", "Q_V", "R_A", "A_MAX")}))
     (out / "acados_default_api.cpp").write_text(DEFAULT_API.format(n=name, N=n, DT=dt))

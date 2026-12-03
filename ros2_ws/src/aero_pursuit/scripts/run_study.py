@@ -20,9 +20,9 @@ Study file:
       - {name: omni, pursuer: {detection: omniscient}}
     axes:                                        # ...and/or axes: every combination of one item
       yaw:                                       #    per axis (cartesian product); the run name
-        - {name: B, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 1.0}}}
-        - {name: opt, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0}}}
-      target:                                    #    joins the item names: B-t1, B-t3, opt-t1...
+        - {name: hold, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0}}}
+        - {name: pampc, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0}}}
+      target:                                    #    joins the item names: hold-t1, pampc-t1...
         - {name: t1, target_speed: 1.0}
         - {name: t3, target_speed: 3.0}
 
@@ -144,7 +144,7 @@ class Runner:
         """Starts the simulation if needed. True if it already started the scenario."""
         if self.running():
             return False
-        env = dict(os.environ, SKIP_PX4_BUILD='1', FOXGLOVE='0', SCENARIO=str(scenario_file))
+        env = dict(os.environ, SKIP_PX4_BUILD='1', SCENARIO=str(scenario_file))
         if self.headless:
             env['GZ_HEADLESS'] = '1'
         out = self.sim('start', 'record:=true', 'joystick:=false', f'scenario_variant:={variant}', env=env)

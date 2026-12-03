@@ -32,7 +32,6 @@ const GROUPS = [
     ['record', 'Record dataset (rosbag)', 'bool'],
     ['record_mode', 'Recording mode', ['session', 'continuous']],
     ['gcs_stream', 'GCS video (streamer)', 'bool'],
-    ['foxglove', 'Foxglove bridge', 'bool'],
   ]],
   ['Gazebo, PX4 and advanced', [
     ['world', 'World', 'text'],

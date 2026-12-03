@@ -42,10 +42,10 @@ vision_tracker_node:
       recover_frames: 5           # consistent frames in a row that end the hold
     max_processing_rate_hz: 0.0  # 0: processes every RGB frame (no limit)
     debug_image_topic: /camera/segmented_bb   # + /compressed (JPEG)
-    debug_image_resize: true      # false: sends the original resolution to Foxglove
+    debug_image_resize: true      # false: publishes the original resolution
     debug_image_scale: 0.5        # Scale when resize=true (clicks are read at this scale)
     debug_image_rate_hz: 15.0     # 0: no limit. 15 Hz JPEG ~= 3-5 Mbit/s (remote use)
-    debug_jpeg_quality: 60        # Lower => less Foxglove bandwidth
+    debug_jpeg_quality: 60        # Lower => less bandwidth
 
 target_estimator_node:
   ros__parameters:
@@ -101,21 +101,15 @@ pursuit_controller_node:
     #   ref_horizontal: 1 = standoff along the horizontal line of sight, same altitude as the
     #                   target; 0 = along the 3D line of sight (altitude free)
     #   N, dt: horizon steps and step [s] of the solver (a new pair is compiled at run time)
-    #   yaw_mode: 0 no heading control | 1 LOS heading tracking (atan2 of the previous plan) |
-    #             2 LOS heading tracking + visibility constraint | 3 perception-aware (PAMPC: the
-    #             relative heading optimized in the solver) | 4 perception-aware + visibility constraint
-    #   q_psi, r_r: heading error / yaw rate weights; r_max: |r| bound [rad/s]
-    #   fov_deg, fov_margin_deg: camera horizontal field of view and the margin kept free per side
-    #   w_fov: slack penalty of the visibility constraint (yaw_mode 2, 4)
+    #   yaw_mode: 0 translational MPC (no heading control) | 3 perception-aware (PAMPC: the
+    #             relative heading optimized in the solver)
+    #   q_psi, r_r: bearing (PAMPC) / yaw rate weights; r_max: |r| bound [rad/s]
     mpc:
       params:
         yaw_mode: 0.0
         q_psi: 5.0
         r_r: 0.5
         r_max: 1.2
-        fov_deg: 69.0
-        fov_margin_deg: 8.0
-        w_fov: 200.0
         N: 20.0
         dt: 0.1
         ref_horizontal: 1.0

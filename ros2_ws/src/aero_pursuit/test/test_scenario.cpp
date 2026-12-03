@@ -229,20 +229,22 @@ TEST(ScenarioIo, ExampleFilesAreValid)
 {
   namespace fs = std::filesystem;
   int n = 0;
-  for (const auto & e : fs::directory_iterator(AERO_PURSUIT_SCENARIO_DIR)) {
-    if (e.path().extension() != ".yaml") {
-      continue;
+  for (const char * sub : {"", "tuning", "studies/yaw_camera_speed"}) {
+    for (const auto & e : fs::directory_iterator(fs::path(AERO_PURSUIT_SCENARIO_DIR) / sub)) {
+      if (e.path().extension() != ".yaml") {
+        continue;
+      }
+      SCOPED_TRACE(e.path().string());
+      const Scenario s = loadScenarioFile(e.path().string());
+      ExecutorConfig cfg;
+      for (const auto & d : s.drones) {
+        const auto pv = previewPlan(d, cfg, d.spawn.value_or(Eigen::Vector3d(0, 0, 5)), 60.0, 0.2);
+        EXPECT_FALSE(pv.paths.empty()) << d.name;
+      }
+      ++n;
     }
-    SCOPED_TRACE(e.path().string());
-    const Scenario s = loadScenarioFile(e.path().string());
-    ExecutorConfig cfg;
-    for (const auto & d : s.drones) {
-      const auto pv = previewPlan(d, cfg, d.spawn.value_or(Eigen::Vector3d(0, 0, 5)), 60.0, 0.2);
-      EXPECT_FALSE(pv.paths.empty()) << d.name;
-    }
-    ++n;
   }
-  EXPECT_GE(n, 5);
+  EXPECT_GE(n, 10);
 }
 
 TEST(ScenarioIo, OneTargetAndTimedCsvRows)

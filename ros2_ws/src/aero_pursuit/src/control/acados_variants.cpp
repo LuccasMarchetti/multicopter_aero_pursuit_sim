@@ -118,10 +118,8 @@ const AcadosApi * AcadosVariants::load(const std::string & name, int N, double d
   a.get_dims = reinterpret_cast<void * (*)(void *)>(sym("_acados_get_nlp_dims"));
   a.get_in = reinterpret_cast<void * (*)(void *)>(sym("_acados_get_nlp_in"));
   a.get_out = reinterpret_cast<void * (*)(void *)>(sym("_acados_get_nlp_out"));
-  a.update_params = reinterpret_cast<int (*)(void *, int, double *, int)>(
-    sym("_acados_update_params"));
   if (!a.create_capsule || !a.create || !a.solve || !a.free_solver || !a.free_capsule ||
-    !a.get_config || !a.get_dims || !a.get_in || !a.get_out || !a.update_params)
+    !a.get_config || !a.get_dims || !a.get_in || !a.get_out)
   {
     message_ = "library " + path + " without the functions " + name + "_acados_*";
     return nullptr;
