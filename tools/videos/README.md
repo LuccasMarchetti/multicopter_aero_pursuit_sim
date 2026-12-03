@@ -32,4 +32,4 @@ never committed (`*.mp4`, `*.avi`... are in `.gitignore`).
 | `mcap_metrics.py` | Distance error, settling time and overshoot per phase, from the TFs |
 | `dump_topics.py`, `tf_at.py`, `tf_frames.py` | Inspect a session: messages, TF positions at an instant, TF frames |
 
-The composition step (overlay drawing, side-by-side layout, clips) is not in this folder yet.
+The composition step (overlay drawing, side-by-side layout, clips) is kept outside this repository.
