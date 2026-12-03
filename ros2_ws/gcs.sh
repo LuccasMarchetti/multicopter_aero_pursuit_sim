@@ -2,7 +2,7 @@
 # Web ground station (aero_pursuit_gcs): low-latency video, 3D, parameters, joystick, logs and
 # simulation control from the browser.
 #
-# Normally called by the `aero` command (native mode, docs/COMANDOS.md). Usage:
+# Normally called by the `aero` command (native mode, README.md, `aero` commands). Usage:
 #   ./gcs.sh                     run in the foreground (Ctrl+C stops it)
 #   ./gcs.sh open                start in the background (if not up) and open the home page
 #   ./gcs.sh install-launcher    "Aero GCS" shortcut in the applications menu (same as open)

@@ -25,7 +25,7 @@ vision_tracker_node:
     depth_min_range: 0.2          # [m]
     depth_max_range: 19.1         # [m]
     depth_beyond_fraction: 0.85
-    # Physical consistency verifier (perception/track_verifier.*, docs/estudo_rastreamento): drops the
+    # Physical consistency verifier (perception/track_verifier.*, studies/estudo_rastreamento.yaml): drops the
     # frames where the box drifted to the background/another object (nothing is published).
     verifier:
       enabled: true

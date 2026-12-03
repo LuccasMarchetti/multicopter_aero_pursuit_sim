@@ -1,6 +1,6 @@
 #!/bin/bash
-# Encerra todos os processos da simulação (tmux do start_simulation.sh ou restos de
-# execuções anteriores): sinal gracioso -> espera -> SIGKILL no que sobrar.
+# Encerra todos os processos da simulação (inclusive restos de execuções
+# anteriores): sinal gracioso -> espera -> SIGKILL no que sobrar.
 #
 # Uso: ./stop_simulation.sh            (STOP_TIMEOUT=s, padrão 10)
 #      DRY_RUN=1 ./stop_simulation.sh  só lista o que seria encerrado

@@ -52,7 +52,7 @@ case "${1:-}" in
   server)
     cat <<MSG
 Start the container under gdbserver (nothing runs until the debugger connects):
-  ./start_simulation.sh debug:=true            # port 3000 (gdb_port:=N for another)
+  ./sim_manager.sh start debug:=true           # port 3000 (gdb_port:=N for another)
 Connect from VS Code ("aero_pursuit: gdbserver :3000") or in a terminal:
   source install/setup.bash
   gdb /opt/ros/jazzy/lib/rclcpp_components/component_container_mt \\

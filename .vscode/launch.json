@@ -20,7 +20,7 @@
       ]
     },
     {
-      // Com `./start_simulation.sh debug:=true` o container espera o depurador na porta 3000.
+      // Com `./sim_manager.sh start debug:=true` o container espera o depurador na porta 3000.
       "name": "aero_pursuit: gdbserver :3000",
       "type": "cppdbg",
       "request": "launch",

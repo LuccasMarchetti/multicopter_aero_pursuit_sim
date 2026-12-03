@@ -10,8 +10,8 @@ uint8 APPROACH=5          # No depth: approach guided by the line of sight
 uint8 mode
 string mode_name
 string controller
-string yaw_mode
-string vertical_mode     # los | match_altitude | center_image
+string yaw_mode          # translational (heading held) | pampc (heading optimized by the MPC)
+string vertical_mode     # mpc
 float32 target_age      # Age of the last target estimate [s] (-1 if there was never one)
 float32 bearing_age     # Age of the last line of sight [s] (-1 if there was never one)
 float32 range           # Distance to the target [m]

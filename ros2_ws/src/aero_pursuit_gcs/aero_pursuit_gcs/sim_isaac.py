@@ -6,7 +6,7 @@
 - the ROS side (isaac_world.launch.xml) runs WHERE THE GCS RUNS, from the same workspace that
   `aero build` compiles (ros2_ws/isaac_ros.sh), exactly like the Gazebo launch (sim_manager.sh).
 
-docs/ISAAC_SIM.md, backends.py."""
+README.md, Isaac Sim, backends.py."""
 
 import os
 import shlex
@@ -33,7 +33,7 @@ ISAAC_BOOL_ARGS = ('record', 'gcs_stream')
 
 
 class IsaacSimControl(SimControl):
-    """Isaac Sim + Pegasus + PX4 on this computer (docs/ISAAC_SIM.md). World: isaac/host.sh, directly
+    """Isaac Sim + Pegasus + PX4 on this computer (README.md, Isaac Sim). World: isaac/host.sh, directly
     (native GCS) or through the host agent (GCS in a container: isaac/host_agent.py, Unix socket
     AERO_ISAAC_AGENT; host_client.py). ROS side: ros2_ws/isaac_ros.sh here. Studies run here too
     (same DDS domain) with run_study.py --external-sim."""

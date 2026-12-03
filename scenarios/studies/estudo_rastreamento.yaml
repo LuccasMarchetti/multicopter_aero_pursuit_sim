@@ -1,4 +1,4 @@
-# Tracker robustness study (docs/estudo_rastreamento/README.md): class-agnostic tracker
+# Tracker robustness study: class-agnostic tracker
 # models x physical-consistency verifier. Reduced round: 1 repetition.
 #   s3_figure8: starts ~19 m away (no depth => APPROACH) and passes the target: the
 #               reported runaway (tracker stays "confirmed" on the background).

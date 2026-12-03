@@ -1,6 +1,0 @@
-<launch>
-  <!-- Offboard interface only: takes off and holds position waiting for setpoints -->
-  <node pkg="aero_pursuit" exec="offboard_control" name="offboard_control" output="screen">
-    <param from="$(find-pkg-share aero_pursuit)/config/aero_pursuit.yaml"/>
-  </node>
-</launch>

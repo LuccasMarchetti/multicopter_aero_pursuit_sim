@@ -495,9 +495,8 @@ void PursuitControllerNode::publishStatus(
   status.mode_name = control::toString(supervisor_.mode());
   controller_->selectVariant();               // a solver compiled while idle is loaded now
   status.controller = controller_->label();  // e.g. "MPC N=20, dt=0.100 s, heading: ..."
-  // No yaw/vertical policies any more: both channels are the law's (yaw held unless it commands it).
-  status.yaw_mode = controller_->name();
-  status.vertical_mode = controller_->name();
+  status.yaw_mode = controller_->perceptionAware() ? "pampc" : "translational";
+  status.vertical_mode = controller_->name();  // the MPC commands the vertical channel
   status.target_age = age ? static_cast<float>(*age) : -1.0f;
   status.bearing_age = bearing_age ? static_cast<float>(*bearing_age) : -1.0f;
   // Distance only with a valid estimate: in LOST the last value would stay frozen

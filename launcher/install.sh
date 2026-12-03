@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the Aero GCS launcher on the computer that accesses the GCSs (docs/COMANDOS.md):
+# Installs the Aero GCS launcher on the computer that accesses the GCSs (README.md, `aero` commands):
 # ~/.local/share/aero_launcher/aero_launcher.py, the command ~/.local/bin/aero-launcher and the
 # "Aero GCS" menu entry. Only Python 3.9+ is needed. Optional: --autostart (opens at login).
 #   ./launcher/install.sh [--autostart]       |  ./launcher/install.sh --uninstall

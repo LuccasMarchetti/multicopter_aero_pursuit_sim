@@ -1,6 +1,6 @@
 <launch>
   <!--
-    ROS side of the Isaac Sim pursuit (docs/ISAAC_SIM.md): everything that runs next to Isaac
+    ROS side of the Isaac Sim pursuit (README.md, Isaac Sim): everything that runs next to Isaac
     Sim + Pegasus + PX4 SITL on the GPU computer (the aero-isaac container, isaac/host.sh).
     Isaac (isaac/aero_world.py) publishes /clock, /camera*, /depth_camera*, /tf of the models
     and the ROS world /sim/* that the scenario runner drives (world_backend:=ros). The

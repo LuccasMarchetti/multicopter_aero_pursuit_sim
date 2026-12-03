@@ -125,7 +125,7 @@ const network = networkPanel(ctl, state, video);
 const scenarios = scenariosPanel(ctl, state, scenarioLayer, showView);
 const control = controlPanel(ctl);
 // Order of the usage flow: start the simulation -> pursue -> move drones -> scenarios
-// -> analyze; then the fine-tuning and diagnostics tabs. Manual: docs/MANUAL_GCS.md.
+// -> analyze; then the fine-tuning and diagnostics tabs.
 const TABS = [
   ['sim', 'Simulation', simPanel(ctl, state)],
   ['pursuit', 'Pursuit', pursuitPanel(ctl, state, video)],

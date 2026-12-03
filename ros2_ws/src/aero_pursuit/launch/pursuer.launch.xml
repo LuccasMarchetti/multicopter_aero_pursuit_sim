@@ -1,6 +1,6 @@
 <launch>
   <!--
-    Pursuer only: the nodes that would run on board (Raspberry Pi 5, docs/RASPBERRY.md). The
+    Pursuer only: the nodes that would run on board (Raspberry Pi 5, README.md, Raspberry Pi). The
     world (Gazebo, PX4 SITL + XRCE agent, target, scenario runner, recorder, GCS) runs on another
     computer with AERO_PURSUER_HOST=remote; everything else crosses the network over DDS.
 

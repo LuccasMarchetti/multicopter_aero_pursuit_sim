@@ -1,4 +1,4 @@
-# GCS of `aero` in docker mode (docs/COMANDOS.md), on top of compose.yaml: the container
+# GCS of `aero` in docker mode (README.md, `aero` commands), on top of compose.yaml: the container
 # aero-gcs runs in the background and drives Gazebo inside itself or Isaac Sim on the host
 # through the host agent (isaac/host_agent.py). Started by `aero gcs start` (docker/aero.sh up).
 services:

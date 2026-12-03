@@ -4,7 +4,7 @@
   <arg name="use_sim_time" default="true"/>
   <!-- Pursuer camera: must match the model inserted by launch_gz_and_drones.sh (same env var) -->
   <!-- Where the pursuer nodes run: local (this container) or remote (another computer, e.g. the
-       Raspberry Pi: launch/pursuer.launch.xml there; docs/RASPBERRY.md). Remote: tracker,
+       Raspberry Pi: launch/pursuer.launch.xml there; README.md, Raspberry Pi). Remote: tracker,
        estimator, controller and offboard are not started here; the RGB goes out reduced
        (image_downscaler). -->
   <arg name="pursuer_host" default="$(env AERO_PURSUER_HOST local)" description="local | remote"/>

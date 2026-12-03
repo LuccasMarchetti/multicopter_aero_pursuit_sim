@@ -1,8 +1,8 @@
 #!/bin/bash
 # Full project installation on a new machine (Ubuntu 24.04 + ROS 2 Jazzy).
 #
-#   git clone --recursive git@github.com:LuccasMarchetti/aero-pursuit.git ~/aero_pursuit
-#   cd ~/aero_pursuit && ./install.sh
+#   git clone --recursive git@github.com:LuccasMarchetti/multicopter_aero_pursuit_sim.git
+#   cd multicopter_aero_pursuit_sim && ./install.sh
 #
 # Steps (idempotent: whatever is already installed is skipped):
 #   ros      ROS 2 Jazzy (desktop) + ros_gz (Gazebo Harmonic), colcon, rosdep

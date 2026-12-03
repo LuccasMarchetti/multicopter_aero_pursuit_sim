@@ -1,4 +1,4 @@
-"""Pursuer on another computer (Raspberry Pi 5, docs/RASPBERRY.md), driven from the GCS.
+"""Pursuer on another computer (Raspberry Pi 5, README.md, Raspberry Pi), driven from the GCS.
 
 The simulator side starts with AERO_PURSUER_HOST=remote (no pursuer nodes, JPEG/PNG images);
 this module starts the aero-pursuer container on the remote host with docker/pursuer.sh, follows

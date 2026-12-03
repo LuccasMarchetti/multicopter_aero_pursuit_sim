@@ -5,7 +5,7 @@
 # dependency is built from source or installed from apt. Build context = the staged folder made by
 # docker/pursuer.sh (docker/Dockerfile.pursuer, ros2_ws/src/{aero_pursuit,px4_msgs}).
 #
-#   docker/pursuer.sh build|run|shell|stop [host]      (docs/RASPBERRY.md)
+#   docker/pursuer.sh build|run|shell|stop [host]      (README.md, Raspberry Pi)
 #
 # Stages:
 #   base    ROS 2 base + build tools and the libraries the pursuer links
@@ -88,7 +88,7 @@ ENTRYPOINT ["/usr/local/bin/aero-entrypoint"]
 CMD ["ros2", "launch", "aero_pursuit", "pursuer.launch.xml"]
 
 # ------------------------------------------------------------------------------------------
-# Isaac Sim host (docs/ISAAC_SIM.md, isaac/host.sh build): the pursuer image plus the world side
+# Isaac Sim host (README.md, Isaac Sim, isaac/host.sh build): the pursuer image plus the world side
 # that does not need Gazebo: Micro-XRCE-DDS agent (PX4 SITL of Pegasus), scenario runner over
 # ROS topics (world_backend:=ros), recorder and GCS.  docker build --target isaac
 FROM base AS xrce

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Aero GCS launcher: a local web page with every GCS this computer sees on the network.
 
-Run it on the computer that only accesses the GCSs (docs/COMANDOS.md). It needs only Python 3.9+
+Run it on the computer that only accesses the GCSs (README.md, `aero` commands). It needs only Python 3.9+
 (no packages, no ROS, no repository: this file alone is enough).
 
     python3 aero_launcher.py [--port 8090] [--no-browser] [--host ADDR[:PORT] ...]

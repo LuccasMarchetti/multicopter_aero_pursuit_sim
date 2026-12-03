@@ -1,6 +1,6 @@
 // Pursuit tab: supervisor state, enable/disable, target selection,
 // omniscient mode and quick controller and vision settings.
-// (Target drones, world and training live in the Drones tab.)
+// (Target drones and world live in the Drones tab.)
 
 import { h, button, select, section, stat, fmt, toast, hint, callService } from './ui.js';
 import { ParamBinding } from './params.js';

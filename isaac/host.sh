@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isaac Sim side of this computer (docs/ISAAC_SIM.md): the Isaac world (aero_world.py: Isaac Sim +
+# Isaac Sim side of this computer (README.md, Isaac Sim): the Isaac world (aero_world.py: Isaac Sim +
 # Pegasus + PX4 SITL) on the host. The ROS side (isaac_world.launch.xml) runs where the GCS runs,
 # from the workspace `aero build` compiles (ros2_ws/isaac_ros.sh), like the Gazebo launch.
 # Called by the GCS (sim_isaac.py) directly when it runs natively, or through

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host agent of a GCS that runs in a container (aero gcs in docker mode, docs/COMANDOS.md).
+"""Host agent of a GCS that runs in a container (aero gcs in docker mode, README.md, `aero` commands).
 
 The GCS runs in a container and needs to start/stop the Isaac world, which runs natively on the
 host. This agent (system python3, started and stopped with the GCS by `aero gcs`) listens on

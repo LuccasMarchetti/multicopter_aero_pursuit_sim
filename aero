@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `aero`: the same commands on every computer that runs a GCS (docs/COMANDOS.md).
+# `aero`: the same commands on every computer that runs a GCS (README.md, `aero` commands).
 # Each GCS is independent: it drives Gazebo or Isaac Sim on its own computer (Simulation tab).
 # The computer that only accesses the GCSs runs the launcher (launcher/aero_launcher.py).
 #

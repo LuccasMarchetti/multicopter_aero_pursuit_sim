@@ -1,6 +1,6 @@
 """Which simulator this GCS drives: Gazebo (sim_manager.sh) or Isaac Sim (isaac/host.sh).
 
-Every GCS can drive both (docs/COMANDOS.md): settings['backend'], chosen in the Simulation tab
+Every GCS can drive both (README.md, `aero` commands): settings['backend'], chosen in the Simulation tab
 (AERO_GCS_SIM forces one). A change restarts the GCS process, because the ROS node is created
 once per process and Isaac runs on its own DDS domain and transport profile (isaac/host.sh:
 ROS_DOMAIN_ID 42, isaac/fastdds_shm.xml). Isaac needs an NVIDIA RTX GPU and the host install

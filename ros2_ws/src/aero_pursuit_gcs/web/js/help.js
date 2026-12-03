@@ -1,4 +1,4 @@
-// Help tab: quick reference. The full manual is in docs/MANUAL_GCS.md.
+// Help tab: quick reference.
 
 import { h, section } from './ui.js';
 
@@ -29,7 +29,6 @@ export function helpPanel() {
         '◀ ▶ switch the commanded drone; speed −/+ (hold) change the speed; × closes.')),
     section('Common problems',
       li('Target is not following the scenario: release the sticks / turn off joystick sending for the selected drone.',
-        'Evader policy only works with "Training arena" on.',
         'Scenario drones stay in the world: Scenarios → ⏏ Unload.')),
-    h('p', { class: 'muted' }, 'Full manual: docs/MANUAL_GCS.md in the repository.'));
+    h('p', { class: 'muted' }, 'More: README.md in the repository.'));
 }

@@ -5,7 +5,7 @@ Preferred: the Gazebo model itself, converted to USD by import_gz_models.py (ass
 Fallback: each catalog key becomes a hub, arms and
 rotor discs with the same bounding radius as the scenario runner's model_catalog, so the
 size seen by the camera is close to Gazebo's. The appearance (colour, hub) is not the same,
-which matters for the visual tracker (declared in docs/ISAAC_SIM.md).
+which matters for the visual tracker (declared in README.md, Isaac Sim).
 """
 import math
 import os

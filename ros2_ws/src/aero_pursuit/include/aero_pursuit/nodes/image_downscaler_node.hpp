@@ -10,7 +10,7 @@ namespace aero_pursuit
 {
 
 /// Prepares the camera streams for a pursuer that runs on another computer (Raspberry Pi,
-/// docs/RASPBERRY.md). Runs on the simulator side, in the same container as the bridge
+/// README.md, Raspberry Pi). Runs on the simulator side, in the same container as the bridge
 /// (intra-process: the full images are never serialized).
 ///
 /// Raw over the network does not work: RGB 1920x1080 at 30 Hz is ~1.5 Gbit/s and depth 640x480

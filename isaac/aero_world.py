@@ -1,4 +1,4 @@
-"""Isaac Sim world of the aero_pursuit pursuit (docs/ISAAC_SIM.md).
+"""Isaac Sim world of the aero_pursuit pursuit (README.md, Isaac Sim).
 
 Run with the Python of Isaac Sim 5.1 (isaac/run_world.sh). What it simulates and publishes:
 
@@ -18,7 +18,7 @@ Run with the Python of Isaac Sim 5.1 (isaac/run_world.sh). What it simulates and
 The loop paces itself to real time (``--rtf``), renders once every ``--render-every`` physics
 steps (the cameras run at that rate: 250 Hz / 8 = 31.25 Hz) and prints the real-time factor.
 
-Cost per physics step (--profile, docs/ISAAC_SIM.md "Desempenho"): the ROS executor spins in its
+Cost per physics step (--profile, README.md, Isaac Sim): the ROS executor spins in its
 own thread, Pegasus reads the vehicle state without USD (fast_update_state), PhysX writes the
 poses to Fabric (omni.physx.fabric) and the targets/gimbal touch USD only before a render.
 """

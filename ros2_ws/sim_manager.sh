@@ -1,6 +1,6 @@
 #!/bin/bash
-# Simulation manager that does not tie the processes to a terminal (alternative to
-# start_simulation.sh/tmux). Each process runs in the background, in its own process group,
+# Simulation manager that does not tie the processes to a terminal. Each process runs in the
+# background, in its own process group,
 # with its output in a separate log file:
 #
 #   <repo>/logs/<date_time>/{gazebo_px4,xrce_agent,aero_pursuit}.log
