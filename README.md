@@ -1,93 +1,249 @@
-# Perseguição aérea ar-ar (aero_pursuit)
+# Perseguição aérea ar-ar com MPC (aero_pursuit)
 
-Simulação de um multicóptero perseguidor (PX4 x500 com câmera RGB-D, fixa ou em gimbal) que detecta,
-rastreia e persegue um drone alvo. ROS 2 Jazzy, PX4 SITL, Gazebo Harmonic ou Isaac Sim.
+Simulação de um multicóptero perseguidor (PX4 x500 com câmera RGB-D, fixa ou em gimbal de arfagem)
+que detecta, rastreia e persegue outro drone, mantendo uma distância fixa dele. Roda com ROS 2 Jazzy,
+PX4 SITL e **Gazebo Harmonic** ou **Isaac Sim 5.1** (via Pegasus). É a simulação do TCC
+*Controle preditivo aplicado à perseguição aérea entre multirrotores* (EESC-USP).
 
-Cadeia: câmera → rastreador visual (TrackerVit, OpenCV DNN) → filtro de Kalman → **MPC** (acados) →
-PX4 offboard. O MPC tem duas formulações, escolhidas por `mpc.params.yaw_mode`:
+```
+câmera RGB + profundidade ─► vision_tracker ─► target_estimator ─► pursuit_controller ─► offboard_control ─► PX4
+ (Gazebo ou Isaac Sim)       TrackerVit (ONNX)    filtro de Kalman     MPC (acados) +       setpoints de
+                             caixa + profundidade  posição/vel. rel.   supervisor de modos   velocidade/aceleração
+                                    ▲                                         │
+                  target_acquisition: 1ª caixa pela verdade do simulador     └─► gimbal (arfagem da câmera)
+```
 
-- `0`: **translacional**, que só planeja a translação; o rumo fica fixo;
-- `3`: **perception-aware (PAMPC)**, que otimiza também o rumo relativo ao alvo.
+- **Percepção**: o TrackerVit segue o alvo na imagem; a profundidade vem de um percentil baixo dos
+  pixels da caixa (a face do alvo). Sem profundidade válida, publica só a direção (linha de visada).
+- **Estimação**: filtro de Kalman de velocidade constante, no referencial ENU do perseguidor.
+  No modo **onisciente** a medida é a posição exata do simulador (referência sem visão).
+- **Controle**: MPC sobre um duplo integrador 3D, resolvido a cada ciclo (20 Hz) pelo acados, com
+  limites de aceleração, velocidade e taxa de guinada. Duas formulações, em `mpc.params.yaw_mode`:
+  - `0` **translacional**: planeja só a translação até o ponto a `target_distance` do alvo;
+  - `3` **perception-aware (PAMPC)**: otimiza também o rumo, para manter o alvo no campo de visão.
+- **Supervisor**: `TRACKING` (estimativa recente) → `COASTING` (extrapola por até `coast_timeout`)
+  → `LOST` (para de comandar; o PX4 segura a posição). `APPROACH` quando só há direção, sem distância.
 
-A operação é pela estação de solo web (GCS), no navegador. Cenários tornam cada ensaio
-reproduzível, e estudos rodam lotes de ensaios.
+## Instalação
 
-## Instalar e compilar
-
-Ubuntu 24.04. O `install.sh` é idempotente e instala ROS 2 + Gazebo, PX4 (commit testado),
-Micro-XRCE-DDS, OpenCV ≥ 4.9, acados e o workspace:
+**Nativa** (Ubuntu 24.04). O `install.sh` é idempotente: instala só o que falta (ROS 2 Jazzy +
+Gazebo, PX4 no commit testado, Micro-XRCE-DDS, OpenCV ≥ 4.9 com TrackerVit, acados, modelo ONNX)
+e compila o workspace. Leva de 40 a 60 min na primeira vez.
 
 ```bash
 git clone --recursive git@github.com:LuccasMarchetti/multicopter_aero_pursuit_sim.git
 cd multicopter_aero_pursuit_sim
-./install.sh                 # ./install.sh --check mostra o que falta
+./install.sh --check        # diagnóstico: o que falta nesta máquina
+./install.sh                # instala e compila
+./aero install              # GCS como serviço + comando `aero` + início automático
 ```
 
-Para recompilar à mão:
+**Docker** (qualquer Linux; nada de ROS no host). A imagem tem Gazebo, PX4, OpenCV, acados e a
+GCS; o código é montado do repositório e compilado num volume.
 
 ```bash
-ros2_ws/src/aero_pursuit/models/download_models.sh   # modelo ONNX do rastreador (não vem no git)
+./aero install --docker     # constrói a imagem na primeira vez (~30-50 min) e sobe a GCS
+aero build                  # recompila depois de editar C++ ou mensagens
+```
+
+**Isaac Sim** (opcional): precisa de GPU NVIDIA RTX (driver ≥ 550). `aero isaac setup` instala, uma
+vez, o Isaac Sim 5.1, o Pegasus e o PX4 do lado do Isaac; depois `aero sim isaac` troca o simulador
+da GCS (`aero sim gazebo` volta). O lado ROS continua sendo o mesmo workspace.
+
+Recompilar à mão (nativo):
+
+```bash
 cd ros2_ws && source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
-source install/setup.bash && colcon test             # testes
+source install/setup.bash
+colcon test --packages-select aero_pursuit && colcon test-result --verbose
 ```
 
-## Rodar um ensaio
+O solver do MPC é gerado e compilado pelo acados na primeira vez que um par (N, dt) é usado e
+fica em cache (`~/.cache/aero_pursuit/acados`). Até lá, o controlador usa o solver padrão (N=20, dt=0,1 s).
 
-Pela GCS: `./aero install` (uma vez), depois `aero view`. Abra a aba **Simulation** → **▶ Start**,
-e depois **Scenarios** → ▶.
+## Operação pela GCS (estação de solo no navegador)
 
-Pelo terminal, headless, com gravação em `datasets/`:
+Tudo se opera por uma página web: iniciar a simulação, ver a câmera, selecionar o alvo, mudar
+parâmetros, rodar cenários e estudos, pilotar com joystick e rever gravações.
 
 ```bash
-ros2_ws/run_scenario.sh figure8_basic      # cenário de scenarios/; GUI=1 abre o Gazebo
-ros2_ws/sim_manager.sh status | logs | stop
+aero view       # abre a GCS deste computador (http://localhost:8095 nativo, :8080 no Docker)
+aero access     # endereços para outro computador: https://<ip>:8443/?token=...
+aero status     # GCS, simulador escolhido, simulação e fator de tempo real (RTF)
 ```
 
-Os campos de um cenário estão comentados em `scenarios/reference.yaml`.
+De outro computador basta um navegador: abra o link `https://<ip>:8443/?token=...` que o `aero access`
+mostra e aceite o certificado autoassinado uma vez. Fora da rede local, aba **Network** → **Start
+tunnel** cria um link público (Cloudflare) protegido pelo mesmo token.
 
-## Rodar um estudo
+Uma perseguição, passo a passo:
 
-Um estudo combina cenários × variantes × repetições e grava um `summary.csv`:
+1. **Simulation**: escolha o simulador, a câmera (fixa ou gimbal) e o joystick, e clique em **▶ Start**.
+2. **Pursuit**: arraste um retângulo sobre o alvo no vídeo para iniciar o rastreador (botão direito
+   ou Esc para parar), ou ligue o **modo onisciente** para perseguir sem visão.
+3. Mova o alvo com o joystick (abaixo) ou rode um cenário em **Scenarios** → ▶.
+4. **Control** e **Parameters** mudam a distância, os pesos e a formulação do MPC com a simulação rodando.
+
+As demais abas: **Drones** (veículo comandado, drones-alvo, pausar/resetar o mundo), **Plots**
+(séries da telemetria), **Video** (codec, resolução, taxa), **Topics** (inspecionar e publicar) e
+**Help**. O painel ao lado do vídeo mostra a cena 3D com as trajetórias e a predição do MPC (amarela),
+e a vista **Gazebo** é uma câmera livre do simulador.
+
+### Joystick
+
+O controle pode estar ligado **no computador onde a página está aberta**, inclusive remoto. O
+navegador lê o controle (Gamepad API) e manda os eixos para a GCS, que publica `/joy`; o nó
+`drone_joy_teleop` converte em velocidade do drone selecionado.
+
+1. Em **Simulation**, *Joystick* = `browser (this GCS)` antes de iniciar (`USB on the server` é para
+   um controle ligado no computador da simulação).
+2. Conecte o controle e aperte qualquer botão (o navegador só o mostra depois disso).
+3. Aba **Joystick**: confira o controle detectado e ligue **Send commands to the simulator (/joy)**.
+4. A página precisa ser `http://localhost` ou `https://` (a Gamepad API não funciona em `http://<ip>`).
+
+| Comando | Controle (modo 2) | Teclado |
+|---|---|---|
+| Frente / trás | analógico direito vertical | W / S |
+| Lateral | analógico direito horizontal | A / D |
+| Subir / descer | analógico esquerdo vertical | R / F |
+| Guinada | analógico esquerdo horizontal | Q / E |
+| Drone anterior / próximo | LB / RB | `[` `]` ou PgUp / PgDn |
+| Velocidade − / + | LT / RT | Z / X |
+
+O drone comandado começa no X4; LB/RB percorre os alvos e o próprio perseguidor (ao selecioná-lo, a
+perseguição é pausada). Sem controle, use o teclado (ative na mesma aba) ou o joystick virtual na tela
+(botão 🎮, útil no celular). Sem pacotes por 0,5 s, a GCS manda comando neutro.
+
+## Cenários
+
+Um cenário (`scenarios/*.yaml`) descreve uma perseguição reproduzível: onde cada drone começa, o
+caminho do alvo e como a perseguição começa. Todos os campos estão comentados em
+[`scenarios/reference.yaml`](scenarios/reference.yaml); a GCS tem um editor com mapa.
+
+```yaml
+name: meu_ensaio
+duration: 60                     # [s] por corrida; 0 = até o caminho do alvo acabar
+repetitions: 1
+target_speed: 3                  # [m/s] ao longo do caminho (0 = as velocidades escritas nele)
+target:
+  start: [10, 0, 12]             # ENU [m]: x leste, y norte, z para cima
+  path:
+    - trajectory: {type: lissajous, center: [10, 0, 12], size: [10, 25, 6], frequency: [2, 1, 3]}
+      loops: 1
+    - hover: 3
+pursuer:
+  start: [0, 0, 12]
+  detection: vision              # vision | omniscient
+  acquisition: auto              # 1ª caixa pela verdade do simulador (manual: arrastar no vídeo)
+  start_after: 0                 # [s] até habilitar a perseguição
+parameters:                      # parâmetros ROS aplicados no início de cada corrida
+  /pursuit_controller_node: {target_distance: 7.0, mpc.params.yaw_mode: 3.0}
+  /gimbal: {auto_pitch: true}    # true = gimbal aponta para o alvo; false = câmera fixa
+```
+
+Caminhos: `goto`, `hover`, `waypoints` (retas ou spline), `timed` (tabela t, x, y, z, por exemplo de um
+CSV), formas (`circle`, `polygon`, `figure8`, `lissajous`, `helix`, `random`, com inclinação opcional) e
+comportamentos reativos (`flee`, `random`, `orbit`).
 
 ```bash
-aero study scenarios/studies/yaw_camera_speed.yaml        # ou pela GCS: Simulation → Batch studies
-aero study status
+ros2 run aero_pursuit scenario_tool preview scenarios/figure8_basic.yaml   # valida sem simular
+ros2_ws/run_scenario.sh tuning/s3_figure8     # simulação headless do zero; GUI=1 abre o Gazebo
+ros2_ws/sim_manager.sh status | logs <processo> | stop
+```
+
+## Estudos em lote
+
+Um estudo (`scenarios/studies/*.yaml`) roda cenários × variantes × repetições e grava um
+`summary.csv` com uma linha por corrida (tempo em cada modo, tempo com posição 3D, RMS dos erros,
+esforço, desempenho do rastreador). Os eixos (`axes:`) combinam todas as variantes entre si:
+
+```bash
+aero study scenarios/studies/yaw_camera_speed.yaml                       # no simulador desta GCS
+aero study scenarios/studies/yaw_camera_speed.yaml --sims isaac,gazebo   # um simulador depois do outro
+aero study status | stop ;  aero logs study
 ros2 run aero_pursuit analyze_study.py datasets/studies/<estudo>_<data>
 ```
 
-Os estudos da monografia estão em `scenarios/studies/`.
+Pela GCS: **Simulation** → **Batch studies**. Os estudos da monografia são `yaw_camera_speed*.yaml`
+(formulação × câmera × velocidade × distância, em seis trajetórias de `studies/yaw_camera_speed/`).
+
+## Parâmetros do controlador
+
+Em [`config/aero_pursuit.yaml`](ros2_ws/src/aero_pursuit/config/aero_pursuit.yaml) (comentados), e
+mudáveis em execução pela GCS ou por `ros2 param set /pursuit_controller_node <nome> <valor>`.
+Mudar N ou dt compila um solver novo (só na primeira vez).
+
+| Parâmetro | Monografia | Significado |
+|---|---|---|
+| `target_distance` | 7 ou 10 m | Distância mantida do alvo |
+| `mpc.params.N`, `mpc.params.dt` | 50, 0,05 s | Passos e passo do horizonte (2,5 s) |
+| `mpc.params.yaw_mode` | 0 ou 3 | Translacional ou perception-aware |
+| `mpc.params.q_p*`, `q_v*` | 10, 1 | Pesos do erro de posição relativa e de velocidade relativa |
+| `mpc.params.r_a*` | 0,5 | Peso da aceleração (esforço) |
+| `mpc.params.q_f` | 5 | Fator do custo terminal |
+| `mpc.params.q_psi`, `r_r`, `r_max` | 5, 0,5, 1,2 rad/s | Rumo (PAMPC): peso do erro, peso e limite da taxa |
+| `mpc.params.a_max_xy`, `a_max_z` | 8, 4 m/s² | Limites de aceleração |
+| `max_vel` | 12 m/s | Limite de velocidade enviado ao PX4 |
+
+Os valores padrão do arquivo são conservadores (N=20, dt=0,1, `max_vel` 2 m/s, distância 5 m); os
+estudos da monografia definem os seus no bloco `common:`.
+
+## Dados gravados e replay
+
+Cada engajamento vira uma sessão em `datasets/<data>_<cenário>/`: um rosbag MCAP (estados,
+setpoints, TFs, detecções, métricas) e um `session_info.yaml` com tempo em cada modo, RMS dos erros e
+desempenho do rastreador. Na aba **Simulation**, o replay reproduz uma sessão: *no simulador* (o
+Gazebo refaz as poses gravadas e renderiza a câmera de novo) ou *só a gravação* (3D, gráficos e
+estado, também com o Isaac). `tools/videos/` tem os scripts usados para gravar os vídeos do TCC.
+
+## Nós ROS 2
+
+Todos rodam como componentes num único processo (`aero_pursuit_container`); as imagens não passam
+pelo DDS.
+
+| Nó | Função |
+|---|---|
+| `vision_tracker_node` | Rastreador (TrackerVit) + profundidade → `/target_3d_position`, `/target_bearing`, `/target_detection` |
+| `target_estimator_node` | Filtro de Kalman (ou verdade no modo onisciente) → `/target_3d_state_filtered` |
+| `pursuit_controller_node` | Supervisor + MPC → `/offboard/trajectory_setpoint`, `/pursuit/status`, `/pursuit/metrics`, `/pursuit/predicted_path` |
+| `offboard_control` | Decolagem e modo Offboard do PX4; segura a posição sem setpoints |
+| `gimbal` (`gimbal_node`) | Arfagem da câmera: fixa ou apontando para o alvo |
+| `target_acquisition` | Primeira caixa do rastreador a partir da verdade do simulador; IoU e trocas de identidade |
+| `scenario_runner` | Executa cenários: insere drones, posiciona, voa o caminho do alvo, repete |
+| `session_recorder` | Grava as sessões (MCAP + `session_info.yaml`) |
+| `drone_joy_teleop` | `/joy` → velocidade do drone selecionado |
+| `spectator_camera`, `video_streamer`, `gcs_telemetry` | Câmera livre, vídeo e telemetria para a GCS |
+| `world_replay` | Replay de sessões no Gazebo |
 
 ## Estrutura
 
-| Pasta | Conteúdo |
+| Caminho | Conteúdo |
 |---|---|
-| `ros2_ws/src/aero_pursuit` | Nós C++: percepção, estimação, controle (`src/control/mpc.cpp`, `acados/pursuit_ocp.py`), cenários, gravação |
-| `ros2_ws/src/aero_pursuit_gcs` | GCS web (Python + JS) |
-| `ros2_ws/*.sh` | Simulação Gazebo (`sim_manager.sh`, `launch_gz_and_drones.sh`), instaladores |
-| `scenarios/` | Cenários, estudos (`studies/`) e vídeos do TCC (`videos_tcc/`) |
-| `isaac/` | Mundo Isaac Sim (Pegasus) |
-| `docker/` | Imagens Gazebo + GCS e perseguidor na Raspberry Pi |
-| `tools/videos/` | Gravação dos vídeos do TCC |
-| `aero`, `launcher/` | Comando `aero` e lançador das GCSs da rede |
+| `ros2_ws/src/aero_pursuit/` | Pacote principal: `src/{perception,estimation,control,scenario,sim,nodes}`, `acados/pursuit_ocp.py` (formulação do MPC), `config/`, `launch/`, `test/` |
+| `ros2_ws/src/aero_pursuit_gcs/` | GCS: servidor Python (aiohttp + rclpy) e interface em `web/` (JS puro, sem build) |
+| `ros2_ws/*.sh` | Simulação Gazebo (`sim_manager.sh`, `run_scenario.sh`, `launch_gz_and_drones.sh`), instaladores |
+| `isaac/` | Mundo do Isaac Sim (`aero_world.py`, Pegasus + PX4), `host.sh` e `setup_host.sh` |
+| `scenarios/` | Cenários, estudos (`studies/`) e cenários dos vídeos (`videos_tcc/`) |
+| `docker/` | Imagem e compose (Gazebo + GCS) e perseguidor embarcado (`pursuer.sh`, Raspberry Pi 5) |
+| `aero`, `launcher/` | Comando `aero` e lançador que lista as GCSs da rede |
+| `datasets/`, `logs/` | Sessões gravadas e logs de cada simulação (fora do git) |
 
-### Comandos `aero`
+Comandos `aero` (rode `aero` sem argumentos para a lista completa): `install`, `status`, `view`,
+`access`, `gcs start|stop|restart|logs`, `sim gazebo|isaac`, `sim start|stop`, `study`, `build`,
+`update` (git pull + reinício da GCS), `isaac setup|status|down`, `logs gcs|sim|px4|study`.
 
-Rode `aero` sem argumentos para ver a lista. Os principais são `aero status`, `aero view`,
-`aero sim gazebo|isaac`, `aero sim start|stop`, `aero study ...`, `aero build` e `aero update`.
+**Perseguidor embarcado**: o lado do perseguidor também roda numa Raspberry Pi 5, com o simulador no
+PC (`docker/pursuer.sh build|run <usuario@pi>`; na GCS, *Pursuer execution* = `remote`).
 
-### Isaac Sim
+## Problemas comuns
 
-Precisa de uma GPU RTX. Rode `aero isaac setup` uma vez e depois `aero sim isaac`; a GCS passa a
-usar o Isaac. O lado do mundo está em `isaac/host.sh` e o lado ROS em `isaac_world.launch.xml`.
-
-### Raspberry Pi
-
-O perseguidor também roda embarcado numa Raspberry Pi 5, com o simulador no PC:
-
-```bash
-docker/pursuer.sh build <usuario@pi>
-docker/pursuer.sh run <usuario@pi>
-```
-
-Na GCS, escolha **Simulation** → *Pursuer execution* = `remote`.
+| Sintoma | O que fazer |
+|---|---|
+| Perseguidor não engaja | Aba Pursuit: estado do supervisor e do rastreador. Selecione o alvo no vídeo ou use o modo onisciente |
+| Cenário parado em STAGING | Algum drone não chegou à posição inicial ou o PX4 não decolou; `aero logs px4` |
+| Joystick não aparece | Aperte um botão; use `localhost` ou `https://` (não `http://<ip>`) |
+| Joystick aparece mas o drone não se move | Ligue *Send commands to the simulator (/joy)*; confira o drone selecionado (aba Drones) e *Joystick* = `browser` |
+| RTF baixo | `aero status`; feche abas de vídeo que não estiver olhando; no Isaac, a GPU costuma ser o limite |
+| GCS não vê a simulação | Mesmo `ROS_DOMAIN_ID` dos dois lados (`~/.config/aero/aero.env`) |
+| PX4 sem sensores ("Found 0 compass") | Sobrou uma simulação anterior: `aero sim stop` (ou `ros2_ws/stop_simulation.sh`) e inicie de novo |
