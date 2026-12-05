@@ -271,6 +271,7 @@ for (const [id, label, title] of [
   ['drop', 'Losses', 'Frames dropped to avoid accumulating delay'],
   ['sim', 'Simulation', 'Simulator state and real-time factor'],
   ['mode', 'Pursuit', 'Supervisor mode'],
+  ['joy', 'Joystick', 'Drone driven by the joystick: measured speed / current maximum (LT/RT change it, LB/RB switch the drone)'],
   ['cpu', 'CPU/GPU', 'Simulation machine usage'],
 ]) {
   const v = h('b', {}, '—');
@@ -314,5 +315,34 @@ ctl.on('tel', (m) => {
     const g = { TRACKING: 'good', APPROACH: 'ok', COASTING: 'ok', LOST: 'bad' }[m.status.mode_name] || 'na';
     badges.mode.set(m.status.mode_name || '—', g);
   }
+});
+// "X4 (escala 0.50, máx 2.5 m/s xy, 2.5 m/s z)" from drone_joy_teleop; the speed is measured from the TFs.
+const joy = { name: null, frame: null, scale: null, maxXY: null, maxZ: null, last: null, speed: null };
+ctl.on('tel', (m) => {
+  if (m.teleop) {
+    const r = /^(\S+) \(escala ([\d.]+)(?:, máx ([\d.]+) m\/s xy, ([\d.]+) m\/s z)?\)/.exec(m.teleop.data || '');
+    if (r) {
+      if (r[1] !== joy.name) { joy.last = null; joy.speed = null; }
+      Object.assign(joy, { name: r[1], frame: r[1] === 'chaser' ? 'x500_depth_0' : r[1],
+        scale: Number(r[2]), maxXY: r[3] ? Number(r[3]) : null, maxZ: r[4] ? Number(r[4]) : null });
+    }
+  }
+  if (!joy.name) return;
+  const p = m.tf && m.tf[joy.frame];
+  const t = m.sim ?? m.t / 1000;
+  if (p && t !== undefined) {
+    if (joy.last && t > joy.last.t) {
+      const dt = t - joy.last.t;
+      const v = Math.hypot(p[0] - joy.last.p[0], p[1] - joy.last.p[1], p[2] - joy.last.p[2]) / dt;
+      joy.speed = joy.speed === null ? v : joy.speed + Math.min(1, dt / 0.3) * (v - joy.speed);
+    }
+    if (!joy.last || t !== joy.last.t) joy.last = { p, t };
+  }
+  const label = joy.name === 'chaser' ? 'pursuer' : joy.name;
+  const max = joy.maxXY !== null ? `${fmt(joy.maxXY, 1)} m/s` : `×${fmt(joy.scale, 2)}`;
+  const tip = `drone: ${label} | scale ${fmt(joy.scale, 2)}` +
+    (joy.maxXY !== null ? ` | max ${fmt(joy.maxXY, 1)} m/s horizontal, ${fmt(joy.maxZ, 1)} m/s vertical` : '') +
+    ` | measured ${joy.speed === null ? '—' : fmt(joy.speed, 1) + ' m/s'}`;
+  badges.joy.set(`${label} ${joy.speed === null ? '—' : fmt(joy.speed, 1)}/${max}`, 'na', tip);
 });
 ctl.on('sys', (m) => badges.cpu.set(`${fmt(m.cpu, 0)}% / ${m.gpu ?? '—'}%`, grade(Math.max(m.cpu || 0, m.gpu || 0), 70, 90)));

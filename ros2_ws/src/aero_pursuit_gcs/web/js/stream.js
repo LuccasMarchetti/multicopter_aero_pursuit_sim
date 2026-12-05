@@ -21,7 +21,7 @@ export function streamPanel(ctl, state, video) {
   }, 120);
   const set = (k) => (v) => { pending[k] = v; flush(); };
 
-  const topic = select({ label: 'Source', options: ['/camera', '/camera/segmented_bb', '/depth_camera'], onChange: set('topic') });
+  const topic = select({ label: 'Source', options: ['/camera', '/depth_camera'], onChange: set('topic') });
   const codec = select({ label: 'Codec', options: [['h264', 'H.264'], ['h265', 'H.265 / HEVC'], ['mjpeg', 'MJPEG']], onChange: (v) => { set('codec')(v); vis(); } });
   const backend = select({ label: 'Encoder', options: [['auto', 'Automatic (GPU if available)'], ['hardware', 'GPU (VA-API or NVENC)'], ['software', 'CPU']], onChange: set('backend') });
   const resText = h('span', { class: 'muted' });
@@ -100,8 +100,10 @@ export function streamPanel(ctl, state, video) {
   const refreshTopics = async () => {
     try {
       const topics = await ctl.req('topics');
-      const imgs = topics.filter((t) => t.types.includes('sensor_msgs/msg/Image')).map((t) => t.name);
-      const base = ['/camera', '/camera/segmented_bb', '/depth_camera'];
+      // The tracker debug image is left out: the GCS draws the box and the HUD over /camera itself.
+      const imgs = topics.filter((t) => t.types.includes('sensor_msgs/msg/Image') && !t.name.startsWith('/camera/segmented_bb'))
+        .map((t) => t.name);
+      const base = ['/camera', '/depth_camera'];
       topic.setOptions([...new Set([...base, ...imgs])]);
       if (state.stream) topic.set(state.stream.cfg.topic);
     } catch (e) { /* */ }

@@ -83,7 +83,7 @@ JoyTeleopNode::JoyTeleopNode(const rclcpp::NodeOptions & options)
       chaser_heading_ = std::isfinite(msg.heading) ? static_cast<double>(msg.heading) : NAN;
     });
   post_param_handle_ = add_post_set_parameters_callback(
-    [this](const std::vector<rclcpp::Parameter> &) {loadParameters();});
+    [this](const std::vector<rclcpp::Parameter> &) {loadParameters(); publishStatus();});
 
   publishStatus();
   RCLCPP_INFO(get_logger(), "Teleop started: %zu targets + pursuer on '%s' (LB/RB or ~/select switches).",
@@ -279,8 +279,11 @@ void JoyTeleopNode::send(int vehicle, const Command & cmd)
 void JoyTeleopNode::publishStatus()
 {
   std_msgs::msg::String msg;
-  char text[64];
-  std::snprintf(text, sizeof(text), "%s (escala %.2f)", vehicleName(active_).c_str(), speed_scale_);
+  // The GCS parses this text: name, then the scale and the current maximum speeds in parentheses.
+  char text[128];
+  std::snprintf(text, sizeof(text), "%s (escala %.2f, máx %.1f m/s xy, %.1f m/s z)",
+    vehicleName(active_).c_str(), speed_scale_,
+    std::max(axes_[0].max, axes_[1].max) * speed_scale_, axes_[2].max * speed_scale_);
   msg.data = text;
   pub_status_->publish(msg);
 }
