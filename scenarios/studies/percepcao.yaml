@@ -1,0 +1,13 @@
+# Ensaio de percepção da monografia (sem estimador nem controle): ver percepcao/degraus_alvo.yaml.
+#   aero sim gazebo|isaac; aero study scenarios/studies/percepcao.yaml
+name: percepcao
+repetitions: 1
+scenarios:
+  - percepcao/degraus_alvo.yaml
+common:
+  parameters:
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+    /scenario_runner:
+      target_speed: 0.0          # o valor vivo da GCS (ex.: 4) aceleraria o relógio da trajetória timed

@@ -1,0 +1,41 @@
+# Ensaios de degrau da monografia: resposta do MPC (+ PX4) a degraus de referência em x, y, z e
+# no rumo. Precisa do publicador do alvo virtual rodando junto (no contêiner da GCS):
+#   python3 ros2_ws/src/aero_pursuit/scripts/step_reference.py --ros-args -p use_sim_time:=true
+#   aero study scenarios/studies/degraus.yaml
+# Variante xyz: MPC translacional, distância 0 (o perseguidor vai até o ponto virtual):
+#   +2 m em x (6 s), +2 m em y (16 s), +2 m em z (26 s), volta à origem nos três eixos (36 s).
+# Variante rumo: PAMPC, d = 7 m; o alvo virtual gira em torno do ponto inicial, a 7 m (sem erro
+#   de posição): +45 graus (6 s), 0 (16 s), -45 graus (26 s), 0 (36 s).
+name: degraus
+repetitions: 1
+scenarios:
+  - degraus/parado.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+axes:
+  ensaio:
+    - {name: xyz, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: rumo, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0, target_distance: 7.0}}}

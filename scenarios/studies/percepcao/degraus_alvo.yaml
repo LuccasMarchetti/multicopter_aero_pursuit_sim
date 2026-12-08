@@ -1,0 +1,37 @@
+# Ensaio de percepção (monografia): perseguidor parado com câmera fixa, alvo a 7 m à frente dando
+# degraus (rampas de 2 s) de +2 m em x (6 s), y (16 s), z (26 s) e de volta (36 s). A perseguição nunca é
+# habilitada: compara-se só a posição medida pela visão (/target_3d_position) com a verdade.
+name: percepcao_degraus
+description: Perseguidor parado; alvo em degraus de 2 m em x, y e z a 7 m
+duration: 54
+repetitions: 1
+target_speed: 0                  # tempos da própria trajetória (timed)
+target:
+  start: [7, 0, 12]
+  yaw: hold
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:                  # [t, x, y, z]: rampas de 2 s (1 m/s) entre patamares
+          - [0, 7, 0, 12]
+          - [6, 7, 0, 12]
+          - [8, 9, 0, 12]
+          - [16, 9, 0, 12]
+          - [18, 9, 2, 12]
+          - [26, 9, 2, 12]
+          - [28, 9, 2, 14]
+          - [36, 9, 2, 14]
+          - [39.5, 7, 0, 12]
+          - [52, 7, 0, 12]
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0
+  face_target: false
+  detection: vision
+  acquisition: auto
+  start_after: 1000              # nunca persegue
+  patrol:
+    - hover: 60
+staging:
+  timeout: 150                   # o Gazebo recém-iniciado demora a decolar o perseguidor

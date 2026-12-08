@@ -1,0 +1,21 @@
+# Ensaios de degrau (monografia): o alvo real fica pairando longe e atrás do perseguidor, fora da
+# câmera (sem detecção). A referência vem de um alvo virtual publicado por
+# ros2_ws/src/aero_pursuit/scripts/step_reference.py direto em /target_3d_state_filtered.
+name: degraus
+description: Alvo real parado fora da câmera; degraus de referência do alvo virtual (step_reference.py)
+duration: 46
+repetitions: 1
+target_speed: 0
+target:
+  start: [-60, 0, 12]
+  max_speed: 12.0
+  yaw: hold
+  path:
+    - hover: 46
+pursuer:
+  start: [0, 0, 12]
+  heading_deg: 0
+  face_target: false
+  detection: vision
+  acquisition: manual            # ninguém seleciona: o rastreador não publica nada
+  start_after: 0
