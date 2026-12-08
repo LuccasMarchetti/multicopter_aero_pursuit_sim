@@ -2,6 +2,7 @@
 
 #include "aero_pursuit/common/static_tf_chain.hpp"
 #include "aero_pursuit/control/mpc.hpp"
+#include "aero_pursuit/control/pid.hpp"
 #include "aero_pursuit/control/course_rate.hpp"
 #include "aero_pursuit/control/performance_metrics.hpp"
 #include "aero_pursuit/control/pursuit_supervisor.hpp"
@@ -47,6 +48,9 @@ namespace aero_pursuit
 /// The GCS "Control" tab sets `mpc.params.<name>` (double); each value reaches
 /// Mpc::setParameter(name, value). In APPROACH (no depth) the law still runs, with
 /// PursuitState::has_position = false and only the bounding box (PursuitState::box).
+///
+/// `controller` = "pid" swaps the MPC for control::Pid (control/pid.hpp, numbers `pid.params.<name>`),
+/// the baseline the MPC is compared with; both give the same kind of command.
 class PursuitControllerNode : public rclcpp::Node
 {
 public:
@@ -81,6 +85,8 @@ private:
   void declareControllerParameters();
   /// Forwards the `mpc.params.<name>` values (GCS "Control" tab) to Mpc::setParameter().
   void applyMpcParameters(const std::vector<rclcpp::Parameter> & params);
+  /// Active law: "mpc" or "pid" (`controller`).
+  bool usePid() const {return use_pid_;}
   void loadRuntimeParameters();
   rcl_interfaces::msg::SetParametersResult validateParameters(
     const std::vector<rclcpp::Parameter> & params);
@@ -130,6 +136,8 @@ private:
 
   // Estado
   std::unique_ptr<control::Mpc> controller_;
+  control::Pid pid_;
+  bool use_pid_ = false;  ///< `controller` == "pid"
   control::PursuitSupervisor supervisor_;
   control::PerformanceMetrics metrics_;
   control::CourseRateEstimator target_course_;

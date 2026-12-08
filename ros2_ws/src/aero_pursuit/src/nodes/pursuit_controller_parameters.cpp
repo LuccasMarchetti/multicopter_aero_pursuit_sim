@@ -16,7 +16,7 @@ namespace
 /// Parameters of the law (`mpc.params.<name>`) are forwarded without touching the rest.
 bool isMpcParameter(const std::string & name)
 {
-  return name.rfind("mpc.params.", 0) == 0;
+  return name.rfind("mpc.params.", 0) == 0 || name.rfind("pid.params.", 0) == 0;
 }
 
 }  // namespace
@@ -28,6 +28,8 @@ void PursuitControllerNode::declareControllerParameters()
       d.description = text;
       return d;
     };
+  declare_parameter<std::string>("controller", "mpc",
+    described("Pursuit law: mpc (acados) or pid (baseline; numbers pid.params.<name>)"));
   declare_parameter<double>("target_distance", 5.0);
   declare_parameter<double>("max_vel", 2.0);
   declare_parameter<double>("max_acc_xy", 8.0,
@@ -70,6 +72,15 @@ void PursuitControllerNode::loadRuntimeParameters()
 {
   auto num = [this](const std::string & name) {return get_parameter(name).as_double();};
 
+  const bool pid = get_parameter("controller").as_string() == "pid";
+  if (pid != use_pid_) {
+    use_pid_ = pid;
+    if (controller_) {  // null on the first call (constructor)
+      controller_->reset();
+    }
+    pid_.reset();
+    RCLCPP_INFO(get_logger(), "Pursuit law: %s", pid ? "PID" : "MPC");
+  }
   standoff_ = num("target_distance");
   limits_.max_velocity = num("max_vel");
   min_altitude_ = num("min_altitude");
@@ -93,9 +104,14 @@ void PursuitControllerNode::applyMpcParameters(const std::vector<rclcpp::Paramet
     if (!isMpcParameter(p.get_name())) {
       continue;
     }
+    const bool for_pid = p.get_name().rfind("pid.params.", 0) == 0;
     const auto short_name = p.get_name().substr(std::string("mpc.params.").size());
     if (p.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET) {
-      controller_->eraseParameter(short_name);  // removed from the GCS list
+      if (for_pid) {
+        pid_.eraseParameter(short_name);
+      } else {
+        controller_->eraseParameter(short_name);  // removed from the GCS list
+      }
       continue;
     }
     double value = NAN;
@@ -108,7 +124,11 @@ void PursuitControllerNode::applyMpcParameters(const std::vector<rclcpp::Paramet
     } else {
       continue;
     }
-    controller_->setParameter(short_name, value);
+    if (for_pid) {
+      pid_.setParameter(short_name, value);
+    } else {
+      controller_->setParameter(short_name, value);
+    }
   }
 }
 
@@ -128,6 +148,9 @@ rcl_interfaces::msg::SetParametersResult PursuitControllerNode::validateParamete
         result.successful = false;
         result.reason = name + " must be numeric";
       }
+    } else if (name == "controller" && p.as_string() != "mpc" && p.as_string() != "pid") {
+      result.successful = false;
+      result.reason = "controller must be mpc or pid";
     } else if (name == "max_vel" && p.as_double() <= 0.0) {
       result.successful = false;
       result.reason = name + " must be > 0";

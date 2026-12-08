@@ -7,6 +7,8 @@
 //   Other MPC parameters          any extra mpc.params.<name> (free list)
 // then the pursuit node, supervisor timing, PX4 inner loop and the camera gimbal.
 // Every MPC number is the ROS parameter mpc.params.<name> -> Mpc::setParameter(name, value).
+// The law itself is `controller` (mpc | pid); with pid the MPC cards give way to the PID ones
+// (control/pid.cpp, numbers pid.params.<name> -> Pid::setParameter).
 
 import { h, section, hint, button, toast } from './ui.js';
 import { ParamBinding } from './params.js';
@@ -15,6 +17,7 @@ const NODE = '/pursuit_controller_node';
 const OFFBOARD = '/offboard_control';
 const GIMBAL = '/gimbal';
 const PREFIX = 'mpc.params.';
+const PID_PREFIX = 'pid.params.';
 
 // Heading formulations (mpc.params.yaw_mode), with the work each one comes from.
 const YAW_MODES = [
@@ -59,6 +62,46 @@ const GROUP = {
     P('r_max', 'r_max', 'rad/s', 'Bound on the yaw rate |r|.', 1.2, [0.1, 3]),
   ],
 };
+// PID (control/pid.cpp): defaults as compiled there.
+const PID_GROUP = {
+  poles: [
+    P('wn_xy', 'ωn xy', 'rad/s', 'Natural frequency of the horizontal loop (pole placement).', 2, [0.2, 6]),
+    P('zeta_xy', 'ζ xy', '', 'Damping of the horizontal loop (0.7: ~5 % overshoot).', 0.7, [0.2, 2]),
+    P('alpha_xy', 'α xy', '', 'Third pole at α·ωn: integral action (0 = PD).', 0, [0, 2]),
+    P('wn_z', 'ωn z', 'rad/s', 'Natural frequency of the vertical loop.', 2, [0.2, 6]),
+    P('zeta_z', 'ζ z', '', 'Damping of the vertical loop.', 0.7, [0.2, 2]),
+    P('alpha_z', 'α z', '', 'Third pole at α·ωn in z (0 = PD).', 0, [0, 2]),
+  ],
+  gains: [
+    P('kp_xy', 'kp xy', '1/s²', 'Proportional gain, horizontal.', 4, [0, 20]),
+    P('kd_xy', 'kd xy', '1/s', 'Derivative gain (on the relative velocity), horizontal.', 2.8, [0, 10]),
+    P('ki_xy', 'ki xy', '1/s³', 'Integral gain, horizontal.', 0, [0, 10]),
+    P('kp_z', 'kp z', '1/s²', 'Proportional gain, vertical.', 4, [0, 20]),
+    P('kd_z', 'kd z', '1/s', 'Derivative gain, vertical.', 2.8, [0, 10]),
+    P('ki_z', 'ki z', '1/s³', 'Integral gain, vertical.', 0, [0, 10]),
+  ],
+  common: [
+    P('a_max_xy', 'a_max_xy', 'm/s²', 'Bound on |a_x| and |a_y| (as the MPC).', 8, [0.5, 8]),
+    P('a_max_z', 'a_max_z', 'm/s²', 'Bound on |a_z|.', 4, [0.5, 6]),
+    P('i_max', 'i_max', 'm·s', 'Bound on each error integral (anti-windup).', 2, [0, 10]),
+    P('ff_accel', 'ff_accel', '', '1 = adds the estimated target acceleration (when the estimator gives one).', 1, [0, 1], true),
+  ],
+  heading: [
+    P('k_psi', 'k_psi', '1/s', 'Heading gain: yaw rate = k_psi · bearing error.', 2, [0, 8]),
+    P('r_max', 'r_max', 'rad/s', 'Bound on the yaw rate.', 1.2, [0.1, 3]),
+  ],
+};
+const PID_YAW = [
+  { v: 0, name: 'No heading control', ref: '', text: 'The node keeps the heading it had when the chase started.' },
+  { v: 3, name: 'Face the target', ref: '', text: 'Proportional on the bearing to the target: r = k_psi (atan2(p_y, p_x) − ψ).' },
+];
+const PID_DESIGN = [
+  { v: 1, name: 'Pole placement', text: 'Gains from (ωn, ζ, α) of the double integrator ë = a_target − a: (s² + 2ζωn s + ωn²)(s + αωn) = s³ + kd s² + kp s + ki.' },
+  { v: 0, name: 'Gains as written', text: 'kp, kd, ki of each channel directly.' },
+];
+const PID_KNOWN = new Set(['design', 'yaw_mode', 'ref_horizontal', ...Object.values(PID_GROUP).flat().map((p) => p.name)]);
+const placePoles = (w, z, a) => ({ kp: w * w * (1 + 2 * z * a), kd: w * (2 * z + a), ki: a * w * w * w });
+
 const KNOWN = new Set(['yaw_mode', 'ref_horizontal', ...Object.values(GROUP).flat().map((p) => p.name)]);
 
 const RANGE_KEY = 'aero.mpc.range.';
@@ -78,13 +121,15 @@ export function controlPanel(ctl) {
   const offboard = new ParamBinding(ctl, OFFBOARD);
   const gimbal = new ParamBinding(ctl, GIMBAL);
   const values = new Map();   // short name -> value the node has
+  const pidValues = new Map(); // pid.params short name -> value
+  let law = 'mpc';
   const mpcBox = h('div', {});
   const restBox = h('div', {});
 
-  async function send(name, value) {
+  async function send(name, value, pid = false) {
     try {
-      await ctl.req('param.set', { node: NODE, name: PREFIX + name, type: 'double', value: Number(value) });
-      values.set(name, Number(value));
+      await ctl.req('param.set', { node: NODE, name: (pid ? PID_PREFIX : PREFIX) + name, type: 'double', value: Number(value) });
+      (pid ? pidValues : values).set(name, Number(value));
       return true;
     } catch (e) {
       toast(`${name}: ${e.message}`, 'error', 6000);
@@ -92,11 +137,12 @@ export function controlPanel(ctl) {
     }
   }
 
-  async function unset(name) {
+  async function unset(name, pid = false) {
+    const prefix = pid ? PID_PREFIX : PREFIX;
     try {
-      await ctl.req('param.set', { node: NODE, name: PREFIX + name, type: 'unset', value: null });
-      await ctl.req('param.forget', { node: NODE, name: PREFIX + name });
-      values.delete(name);
+      await ctl.req('param.set', { node: NODE, name: prefix + name, type: 'unset', value: null });
+      await ctl.req('param.forget', { node: NODE, name: prefix + name });
+      (pid ? pidValues : values).delete(name);
       renderMpc();
     } catch (e) {
       toast(`${name}: ${e.message}`, 'error', 6000);
@@ -105,9 +151,10 @@ export function controlPanel(ctl) {
 
   /// One parameter: label | min | slider | max | value (Enter sends) | ↺ default. The slider sends
   /// when released (not while dragging: a new N/dt compiles a solver).
-  function paramRow(p, { free = false } = {}) {
-    const value = values.has(p.name) ? values.get(p.name) : p.dflt;
-    let [lo, hi] = loadRange(p.name, p.range || (value > 0 ? [0, Math.max(1, value * 4)] : value < 0 ? [value * 4, 0] : [0, 1]));
+  function paramRow(p, { free = false, pid = false } = {}) {
+    const store = pid ? pidValues : values;
+    const value = store.has(p.name) ? store.get(p.name) : p.dflt;
+    let [lo, hi] = loadRange((pid ? 'pid.' : '') + p.name, p.range || (value > 0 ? [0, Math.max(1, value * 4)] : value < 0 ? [value * 4, 0] : [0, 1]));
     const minIn = h('input', { type: 'number', step: 'any', value: String(lo), class: 'num', title: 'slider minimum' });
     const maxIn = h('input', { type: 'number', step: 'any', value: String(hi), class: 'num', title: 'slider maximum' });
     const slider = h('input', { type: 'range' });
@@ -126,26 +173,27 @@ export function controlPanel(ctl) {
         return;
       }
       [lo, hi] = [a, b];
-      saveRange(p.name, [lo, hi]);
+      saveRange((pid ? 'pid.' : '') + p.name, [lo, hi]);
       applyRange();
     };
     minIn.addEventListener('change', setRange);
     maxIn.addEventListener('change', setRange);
     slider.addEventListener('input', () => { valueIn.value = slider.value; });
-    slider.addEventListener('change', () => send(p.name, slider.value));
+    slider.addEventListener('change', async () => { if (await send(p.name, slider.value, pid) && pid) renderMpc(); });
     valueIn.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       const v = Number(valueIn.value);
       if (valueIn.value === '' || !Number.isFinite(v)) { toast(`${p.name}: numeric value`, 'error'); return; }
-      if (v < lo) { lo = v; minIn.value = String(v); saveRange(p.name, [lo, hi]); }
-      if (v > hi) { hi = v; maxIn.value = String(v); saveRange(p.name, [lo, hi]); }
+      const key = (pid ? 'pid.' : '') + p.name;
+      if (v < lo) { lo = v; minIn.value = String(v); saveRange(key, [lo, hi]); }
+      if (v > hi) { hi = v; maxIn.value = String(v); saveRange(key, [lo, hi]); }
       applyRange();
-      send(p.name, v);
+      send(p.name, v, pid).then((ok) => { if (ok && pid) renderMpc(); });
     });
     applyRange();
     const reset = free
-      ? button('remove', () => unset(p.name), 'small danger', 'Remove this parameter')
-      : button('↺', async () => { if (await send(p.name, p.dflt)) renderMpc(); }, 'small', `Back to the default (${p.dflt})`);
+      ? button('remove', () => unset(p.name, pid), 'small danger', 'Remove this parameter')
+      : button('↺', async () => { if (await send(p.name, p.dflt, pid)) renderMpc(); }, 'small', `Back to the default (${p.dflt})`);
     return h('div', { class: 'mpc-param' },
       h('div', { class: 'mpc-param-head' }, h('b', {}, p.label), p.unit ? h('span', { class: 'muted' }, ` [${p.unit}]`) : null,
         p.label !== p.name ? h('code', { class: 'muted' }, ` ${p.name}`) : null,
@@ -154,12 +202,12 @@ export function controlPanel(ctl) {
   }
 
   /// Radio-like choice of a numeric parameter (formulation / geometry), with the description.
-  function choice(name, options, current) {
+  function choice(name, options, current, pid = false) {
     const box = h('div', { class: 'mpc-choice' });
     for (const o of options) {
-      const input = h('input', { type: 'radio', name: `mpc-${name}`, value: String(o.v) });
+      const input = h('input', { type: 'radio', name: `${pid ? 'pid' : 'mpc'}-${name}`, value: String(o.v) });
       input.checked = o.v === current;
-      input.addEventListener('change', async () => { if (await send(name, o.v)) renderMpc(); });
+      input.addEventListener('change', async () => { if (await send(name, o.v, pid)) renderMpc(); });
       box.append(h('label', { class: 'mpc-option' + (o.v === current ? ' on' : '') }, input,
         h('div', {}, h('b', {}, o.name), o.ref ? h('span', { class: 'muted' }, ` (${o.ref})`) : null,
           h('small', {}, o.text))));
@@ -167,8 +215,66 @@ export function controlPanel(ctl) {
     return box;
   }
 
+  async function setLaw(v) {
+    try {
+      await ctl.req('param.set', { node: NODE, name: 'controller', type: 'string', value: v });
+      law = v;
+      renderMpc();
+    } catch (e) {
+      toast(`controller: ${e.message}`, 'error', 6000);
+    }
+  }
+
+  function lawChoice() {
+    const box = h('div', { class: 'mpc-choice' });
+    for (const o of [
+      { v: 'mpc', name: 'MPC (acados)', text: 'Relative-state linear MPC; the cards below.' },
+      { v: 'pid', name: 'PID (baseline)', text: 'PID per axis on the error to the same standoff point, same command to the PX4 (acceleration + velocity), for comparison.' },
+    ]) {
+      const input = h('input', { type: 'radio', name: 'pursuit-law', value: o.v });
+      input.checked = o.v === law;
+      input.addEventListener('change', () => setLaw(o.v));
+      box.append(h('label', { class: 'mpc-option' + (o.v === law ? ' on' : '') }, input,
+        h('div', {}, h('b', {}, o.name), h('small', {}, o.text))));
+    }
+    return section('Pursuit law', hint('ROS parameter controller (mpc | pid) of the pursuit node.'), box);
+  }
+
+  function renderPid() {
+    const design = (pidValues.get('design') ?? 1) > 0.5 ? 1 : 0;
+    const yaw = Math.round(pidValues.get('yaw_mode') ?? 0);
+    const horizontal = (pidValues.get('ref_horizontal') ?? 1) > 0.5 ? 1 : 0;
+    const val = (n, d) => (pidValues.has(n) ? pidValues.get(n) : d);
+    const gainsText = (c) => {
+      const g = design
+        ? placePoles(val(`wn_${c}`, 2), val(`zeta_${c}`, 0.7), val(`alpha_${c}`, 0))
+        : { kp: val(`kp_${c}`, 4), kd: val(`kd_${c}`, 2.8), ki: val(`ki_${c}`, 0) };
+      return `${c}: kp = ${g.kp.toFixed(2)}, kd = ${g.kd.toFixed(2)}, ki = ${g.ki.toFixed(2)}`;
+    };
+    const free = [...pidValues.keys()].filter((n) => !PID_KNOWN.has(n)).sort();
+    mpcBox.append(
+      section('PID: tuning',
+        hint('a = kp e + kd ė + ki ∫e (+ a_target), e = p_rel − standoff point, ė = v_rel; per axis.'),
+        choice('design', PID_DESIGN, design, true),
+        ...(design ? PID_GROUP.poles : PID_GROUP.gains).map((p) => paramRow(p, { pid: true })),
+        hint(`Gains in use: ${gainsText('xy')}; ${gainsText('z')}.`)),
+      section('PID: reference and bounds',
+        choice('ref_horizontal', REF_GEOMETRY, horizontal, true),
+        ...PID_GROUP.common.map((p) => paramRow(p, { pid: true }))),
+      section('PID: heading (yaw)',
+        choice('yaw_mode', PID_YAW, yaw, true),
+        ...(yaw === 3 ? PID_GROUP.heading.map((p) => paramRow(p, { pid: true })) : [])),
+      ...(free.length ? [section('PID: other parameters',
+        ...free.map((n) => paramRow(P(n, n, '', '', pidValues.get(n), null), { free: true, pid: true })))] : []));
+  }
+
   function renderMpc() {
     mpcBox.innerHTML = '';
+    mpcBox.append(lawChoice());
+    if (law === 'pid') {
+      renderPid();
+      return;
+    }
     const yaw = Math.round(values.get('yaw_mode') ?? 0);
     const horizontal = (values.get('ref_horizontal') ?? 1) > 0.5 ? 1 : 0;
     const free = [...values.keys()].filter((n) => !KNOWN.has(n)).sort();
@@ -211,9 +317,12 @@ export function controlPanel(ctl) {
       return;
     }
     values.clear();
+    pidValues.clear();
     for (const [name, p] of binding.params) {
       if (name.startsWith(PREFIX)) values.set(name.slice(PREFIX.length), Number(p.value));
+      if (name.startsWith(PID_PREFIX)) pidValues.set(name.slice(PID_PREFIX.length), Number(p.value));
     }
+    law = binding.params.get('controller')?.value === 'pid' ? 'pid' : 'mpc';
     renderMpc();
     binding.controls.clear();
     restBox.innerHTML = '';

@@ -8,11 +8,12 @@ log = logging.getLogger('gcs.params')
 
 # The pursuit node only has the parameters below since the controllers were removed; remembered
 # values of anything else (lqr.*, ibvs.*, mpc.lag.*, ...) are dropped instead of being set on a
-# node that accepts undeclared parameters (mpc.params.* is the free-form tab of the MPC).
+# node that accepts undeclared parameters (mpc.params.* and pid.params.* are the free-form numbers
+# of the MPC and of the PID).
 _PURSUIT = '/pursuit_controller_node'
 _KEPT = ('target_distance', 'max_vel', 'coast_timeout',
          'lost_timeout', 'bearing_timeout', 'velocity_timeout', 'target_accel.',
-         'mpc.params.')
+         'mpc.params.', 'controller', 'pid.params.')
 _FIRST: list = []
 
 

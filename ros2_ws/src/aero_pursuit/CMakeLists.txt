@@ -163,6 +163,7 @@ add_library(${PROJECT_NAME}_control SHARED
   src/control/pursuit_supervisor.cpp
   src/control/performance_metrics.cpp
   src/control/mpc.cpp
+  src/control/pid.cpp
   src/control/acados_variants.cpp
   src/control/gimbal_pitch.cpp
   src/control/course_rate.cpp
@@ -452,7 +453,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_estimation ${PROJECT_NAME}_estimation)
 
   ament_add_gtest(test_control test/test_supervisor.cpp test/test_frames.cpp
-    test/test_mpc.cpp test/test_gimbal_pitch.cpp)
+    test/test_mpc.cpp test/test_pid.cpp test/test_gimbal_pitch.cpp)
   target_link_libraries(test_control ${PROJECT_NAME}_control)
 
 

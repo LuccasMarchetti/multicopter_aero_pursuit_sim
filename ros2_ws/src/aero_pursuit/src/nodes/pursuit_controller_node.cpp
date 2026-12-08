@@ -57,7 +57,7 @@ PursuitControllerNode::PursuitControllerNode(const rclcpp::NodeOptions & options
     free_form.dynamic_typing = true;
     std::vector<rclcpp::Parameter> initial;
     for (const auto & p : get_node_options().parameter_overrides()) {
-      if (p.get_name().rfind("mpc.params.", 0) == 0) {
+      if (p.get_name().rfind("mpc.params.", 0) == 0 || p.get_name().rfind("pid.params.", 0) == 0) {
         if (!has_parameter(p.get_name())) {
           declare_parameter(p.get_name(), p.get_parameter_value(), free_form);
         }
@@ -269,6 +269,7 @@ void PursuitControllerNode::controlLoop()
     supervisor_.previous() != PursuitMode::kCoasting)
   {
     controller_->reset();
+    pid_.reset();
     metrics_.reset();
   }
   runController(mode, age, v_meas);
@@ -322,7 +323,8 @@ void PursuitControllerNode::runController(
   }
 
   const auto t0 = std::chrono::steady_clock::now();
-  auto raw = controller_->compute(state, dt_);  // >>> Mpc::compute (control/mpc.cpp) <<<
+  // >>> Mpc::compute (control/mpc.cpp) or, with controller = pid, Pid::compute (control/pid.cpp) <<<
+  auto raw = use_pid_ ? pid_.compute(state, dt_) : controller_->compute(state, dt_);
   const double solve_us =
     std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
   // Safety only: |velocity| <= max_vel (the law is responsible for everything else).
@@ -409,7 +411,7 @@ void PursuitControllerNode::publishMetrics(
   msg::PursuitMetrics m;
   m.header.stamp = now;
   m.header.frame_id = frame_id_;
-  m.controller = controller_->name();
+  m.controller = use_pid_ ? pid_.name() : controller_->name();
   m.mode = static_cast<uint8_t>(supervisor_.mode());
   m.position_error = static_cast<float>(e_p.norm());
   m.velocity_error = static_cast<float>(e_v.norm());
@@ -494,9 +496,10 @@ void PursuitControllerNode::publishStatus(
   status.mode = static_cast<uint8_t>(supervisor_.mode());
   status.mode_name = control::toString(supervisor_.mode());
   controller_->selectVariant();               // a solver compiled while idle is loaded now
-  status.controller = controller_->label();  // e.g. "MPC N=20, dt=0.100 s, heading: ..."
-  status.yaw_mode = controller_->perceptionAware() ? "pampc" : "translational";
-  status.vertical_mode = controller_->name();  // the MPC commands the vertical channel
+  status.controller = use_pid_ ? pid_.label() : controller_->label();  // e.g. "MPC N=20, ..."
+  const bool aware = use_pid_ ? pid_.perceptionAware() : controller_->perceptionAware();
+  status.yaw_mode = aware ? "pampc" : "translational";
+  status.vertical_mode = use_pid_ ? pid_.name() : controller_->name();  // the law commands z too
   status.target_age = age ? static_cast<float>(*age) : -1.0f;
   status.bearing_age = bearing_age ? static_cast<float>(*bearing_age) : -1.0f;
   // Distance only with a valid estimate: in LOST the last value would stay frozen

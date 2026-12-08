@@ -13,6 +13,7 @@ scenarios:
 common:
   parameters:
     /pursuit_controller_node:
+      controller: mpc                 # the GCS remembers the law chosen by hand
       max_vel: 12.0
       mpc.params.ref_horizontal: 1.0
       mpc.params.N: 50.0
