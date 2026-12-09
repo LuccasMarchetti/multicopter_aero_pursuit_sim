@@ -36,6 +36,8 @@ void PursuitControllerNode::declareControllerParameters()
     described("Safety: norm of the horizontal acceleration sent to the PX4 [m/s²] (0: off)"));
   declare_parameter<double>("min_altitude", 3.0,
     described("Safety floor: the pursuer never descends below this height above the takeoff point [m] (0: off)"));
+  declare_parameter<double>("measurement_delay", 0.0,
+    described("Latency test: the law sees each target estimate and line of sight this long after it arrives [s] (0: off)"));
   declare_parameter<double>("coast_timeout", 0.3);
   declare_parameter<double>("lost_timeout", 1.5);
   declare_parameter<double>("bearing_timeout", 0.5);
@@ -87,6 +89,7 @@ void PursuitControllerNode::loadRuntimeParameters()
   standoff_ = num("target_distance");
   limits_.max_velocity = num("max_vel");
   min_altitude_ = num("min_altitude");
+  measurement_delay_ = std::max(0.0, num("measurement_delay"));
   max_acc_xy_ = num("max_acc_xy");
   velocity_timeout_ = num("velocity_timeout");
   accel_cfg_.enabled = get_parameter("target_accel.enabled").as_bool();

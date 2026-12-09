@@ -127,21 +127,57 @@ void PursuitControllerNode::onTarget(const nav_msgs::msg::Odometry & msg)
 {
   const auto & p = msg.pose.pose.position;
   const auto & v = msg.twist.twist.linear;
-  target_ = TargetEstimate{
+  const TargetEstimate est{
     Eigen::Vector3d(p.x, p.y, p.z), Eigen::Vector3d(v.x, v.y, v.z),
     rclcpp::Time(msg.header.stamp, get_clock()->get_clock_type())};
+  if (measurement_delay_ > 0.0) {
+    target_queue_.emplace_back(get_clock()->now(), est);
+  } else {
+    target_ = est;
+  }
   frame_id_ = msg.header.frame_id;
 }
 
 void PursuitControllerNode::onBearing(const msg::TargetBearing & msg)
 {
-  bearing_ = BearingEstimate{
+  const BearingEstimate b{
     Eigen::Vector3d(msg.direction.x, msg.direction.y, msg.direction.z),
     control::offAxisAngle(msg.azimuth, msg.elevation),
     rclcpp::Time(msg.header.stamp, get_clock()->get_clock_type()), msg.angular_size,
     msg.range_lower_bound > 0.0f ? static_cast<double>(msg.range_lower_bound) : NAN};
+  if (measurement_delay_ > 0.0) {
+    bearing_queue_.emplace_back(get_clock()->now(), b);
+  } else {
+    bearing_ = b;
+  }
   if (frame_id_.empty()) {
     frame_id_ = msg.header.frame_id;
+  }
+}
+
+void PursuitControllerNode::releaseDelayed(const rclcpp::Time & now)
+{
+  // Clock went back (Gazebo reset) or the delay was turned off: nothing held is valid any more.
+  auto stale = [&](const auto & q) {
+      return !q.empty() && ((q.front().first - now).seconds() > 0.5 || measurement_delay_ <= 0.0);
+    };
+  if (stale(target_queue_)) {
+    target_queue_.clear();
+  }
+  if (stale(bearing_queue_)) {
+    bearing_queue_.clear();
+  }
+  while (!target_queue_.empty() &&
+    (now - target_queue_.front().first).seconds() >= measurement_delay_)
+  {
+    target_ = target_queue_.front().second;
+    target_queue_.pop_front();
+  }
+  while (!bearing_queue_.empty() &&
+    (now - bearing_queue_.front().first).seconds() >= measurement_delay_)
+  {
+    bearing_ = bearing_queue_.front().second;
+    bearing_queue_.pop_front();
   }
 }
 
@@ -213,6 +249,7 @@ void PursuitControllerNode::controlLoop()
   }
 
   const rclcpp::Time now = get_clock()->now();
+  releaseDelayed(now);
   // Simulation time went back (Gazebo reset): stamps "from the future" would have
   // age 0 forever and the old estimate would be treated as recent.
   const rclcpp::Time zero(0, 0, now.get_clock_type());

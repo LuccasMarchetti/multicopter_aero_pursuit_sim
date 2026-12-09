@@ -24,6 +24,7 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 
 #include <cmath>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -144,6 +145,12 @@ private:
   control::CourseRateEstimator target_course_;
   std::optional<TargetEstimate> target_;
   std::optional<BearingEstimate> bearing_;
+  /// Test of the latency hypothesis (`measurement_delay`, s): estimates and lines of sight are held
+  /// this long after arriving before the law sees them (0: used on arrival).
+  double measurement_delay_ = 0.0;
+  std::deque<std::pair<rclcpp::Time, TargetEstimate>> target_queue_;
+  std::deque<std::pair<rclcpp::Time, BearingEstimate>> bearing_queue_;
+  void releaseDelayed(const rclcpp::Time & now);
   Eigen::Vector3d v_ref_ = Eigen::Vector3d::Zero();
   Eigen::Vector3d v_measured_ = Eigen::Vector3d::Zero();
   rclcpp::Time v_measured_stamp_;
