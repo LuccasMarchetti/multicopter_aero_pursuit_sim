@@ -44,6 +44,9 @@ public:
   void setParameter(const std::string & name, double value);
   void eraseParameter(const std::string & name);
   bool perceptionAware() const;
+  /// Heading law alone (whatever yaw_mode): sets cmd.yaw / cmd.yaw_rate toward the target. Used by
+  /// compute() with yaw_mode 3 and by the node with controller = mpc_pid (MPC translation + this).
+  void heading(const PursuitState & state, double dt, ControlCommand & cmd) const;
 
   /// Gains of one channel ("xy" or "z") with the current parameters.
   Gains gains(const std::string & channel) const;

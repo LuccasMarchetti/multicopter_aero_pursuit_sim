@@ -117,3 +117,17 @@ TEST(Pid, HeadingTurnsTowardTheTarget)
   pid.setParameter("yaw_mode", 0.0);
   EXPECT_FALSE(pid.compute(s, kDt).yaw.has_value());
 }
+
+TEST(Pid, HeadingLawAloneForTheMpcHybrid)
+{
+  // controller = mpc_pid: the node calls heading() on the MPC command, whatever the PID yaw_mode.
+  Pid pid;
+  PursuitState s;
+  s.has_position = true;
+  s.p_rel = Eigen::Vector3d(7.0, 0.35, 0.0);  // 0.05 rad to the left
+  s.heading = 0.0;
+  ControlCommand cmd;
+  pid.heading(s, kDt, cmd);
+  ASSERT_TRUE(cmd.yaw.has_value());
+  EXPECT_NEAR(cmd.yaw_rate, 2.0 * std::atan2(0.35, 7.0), 1e-9);  // k_psi = 2, unsaturated
+}

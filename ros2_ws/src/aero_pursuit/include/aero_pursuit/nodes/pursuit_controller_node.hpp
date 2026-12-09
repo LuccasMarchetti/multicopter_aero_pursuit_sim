@@ -138,6 +138,7 @@ private:
   std::unique_ptr<control::Mpc> controller_;
   control::Pid pid_;
   bool use_pid_ = false;  ///< `controller` == "pid"
+  bool pid_heading_ = false;  ///< `controller` == "mpc_pid": MPC translation, PID heading law
   control::PursuitSupervisor supervisor_;
   control::PerformanceMetrics metrics_;
   control::CourseRateEstimator target_course_;

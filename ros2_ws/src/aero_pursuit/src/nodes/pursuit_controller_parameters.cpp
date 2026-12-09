@@ -29,7 +29,7 @@ void PursuitControllerNode::declareControllerParameters()
       return d;
     };
   declare_parameter<std::string>("controller", "mpc",
-    described("Pursuit law: mpc (acados) or pid (baseline; numbers pid.params.<name>)"));
+    described("Pursuit law: mpc (acados), pid (baseline; numbers pid.params.<name>) or mpc_pid (MPC translation, PID heading: pid.params.k_psi, r_max)"));
   declare_parameter<double>("target_distance", 5.0);
   declare_parameter<double>("max_vel", 2.0);
   declare_parameter<double>("max_acc_xy", 8.0,
@@ -72,14 +72,17 @@ void PursuitControllerNode::loadRuntimeParameters()
 {
   auto num = [this](const std::string & name) {return get_parameter(name).as_double();};
 
-  const bool pid = get_parameter("controller").as_string() == "pid";
-  if (pid != use_pid_) {
+  const std::string law = get_parameter("controller").as_string();
+  const bool pid = law == "pid";
+  const bool pid_heading = law == "mpc_pid";
+  if (pid != use_pid_ || pid_heading != pid_heading_) {
     use_pid_ = pid;
+    pid_heading_ = pid_heading;
     if (controller_) {  // null on the first call (constructor)
       controller_->reset();
     }
     pid_.reset();
-    RCLCPP_INFO(get_logger(), "Pursuit law: %s", pid ? "PID" : "MPC");
+    RCLCPP_INFO(get_logger(), "Pursuit law: %s", pid ? "PID" : pid_heading ? "MPC + PID heading" : "MPC");
   }
   standoff_ = num("target_distance");
   limits_.max_velocity = num("max_vel");
@@ -148,9 +151,11 @@ rcl_interfaces::msg::SetParametersResult PursuitControllerNode::validateParamete
         result.successful = false;
         result.reason = name + " must be numeric";
       }
-    } else if (name == "controller" && p.as_string() != "mpc" && p.as_string() != "pid") {
+    } else if (name == "controller" && p.as_string() != "mpc" && p.as_string() != "pid" &&
+      p.as_string() != "mpc_pid")
+    {
       result.successful = false;
-      result.reason = "controller must be mpc or pid";
+      result.reason = "controller must be mpc, pid or mpc_pid";
     } else if (name == "max_vel" && p.as_double() <= 0.0) {
       result.successful = false;
       result.reason = name + " must be > 0";

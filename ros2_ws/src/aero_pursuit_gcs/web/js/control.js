@@ -230,6 +230,7 @@ export function controlPanel(ctl) {
     for (const o of [
       { v: 'mpc', name: 'MPC (acados)', text: 'Relative-state linear MPC; the cards below.' },
       { v: 'pid', name: 'PID (baseline)', text: 'PID per axis on the error to the same standoff point, same command to the PX4 (acceleration + velocity), for comparison.' },
+      { v: 'mpc_pid', name: 'MPC + PID heading', text: 'Translation by the MPC (set its heading to none, yaw_mode 0), heading by the PID proportional law toward the target.' },
     ]) {
       const input = h('input', { type: 'radio', name: 'pursuit-law', value: o.v });
       input.checked = o.v === law;
@@ -237,7 +238,7 @@ export function controlPanel(ctl) {
       box.append(h('label', { class: 'mpc-option' + (o.v === law ? ' on' : '') }, input,
         h('div', {}, h('b', {}, o.name), h('small', {}, o.text))));
     }
-    return section('Pursuit law', hint('ROS parameter controller (mpc | pid) of the pursuit node.'), box);
+    return section('Pursuit law', hint('ROS parameter controller (mpc | pid | mpc_pid) of the pursuit node.'), box);
   }
 
   function renderPid() {
@@ -306,6 +307,11 @@ export function controlPanel(ctl) {
         hint('Any other mpc.params.<name> the MPC reads (param("name", default) in src/control/mpc.cpp).'),
         free.length ? freeBox : hint('None.'),
         h('div', { class: 'row wrap' }, nameIn, valueIn, button('Add', add, 'small primary'), button('Reload', render, 'small'))));
+    if (law === 'mpc_pid') {
+      mpcBox.append(section('PID heading (with the MPC translation)',
+        hint('r = k_psi (bearing to the target − heading), |r| <= r_max. Keep the MPC heading at none (yaw_mode 0).'),
+        ...PID_GROUP.heading.map((p) => paramRow(p, { pid: true }))));
+    }
   }
 
   async function render() {
@@ -322,7 +328,7 @@ export function controlPanel(ctl) {
       if (name.startsWith(PREFIX)) values.set(name.slice(PREFIX.length), Number(p.value));
       if (name.startsWith(PID_PREFIX)) pidValues.set(name.slice(PID_PREFIX.length), Number(p.value));
     }
-    law = binding.params.get('controller')?.value === 'pid' ? 'pid' : 'mpc';
+    law = binding.params.get('controller')?.value ?? 'mpc';
     renderMpc();
     binding.controls.clear();
     restBox.innerHTML = '';

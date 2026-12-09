@@ -325,6 +325,9 @@ void PursuitControllerNode::runController(
   const auto t0 = std::chrono::steady_clock::now();
   // >>> Mpc::compute (control/mpc.cpp) or, with controller = pid, Pid::compute (control/pid.cpp) <<<
   auto raw = use_pid_ ? pid_.compute(state, dt_) : controller_->compute(state, dt_);
+  if (pid_heading_) {
+    pid_.heading(state, dt_, raw);  // mpc_pid: the heading from the PID law (MPC with yaw_mode 0)
+  }
   const double solve_us =
     std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
   // Safety only: |velocity| <= max_vel (the law is responsible for everything else).
@@ -411,7 +414,7 @@ void PursuitControllerNode::publishMetrics(
   msg::PursuitMetrics m;
   m.header.stamp = now;
   m.header.frame_id = frame_id_;
-  m.controller = use_pid_ ? pid_.name() : controller_->name();
+  m.controller = use_pid_ ? pid_.name() : pid_heading_ ? "mpc_pid" : controller_->name();
   m.mode = static_cast<uint8_t>(supervisor_.mode());
   m.position_error = static_cast<float>(e_p.norm());
   m.velocity_error = static_cast<float>(e_v.norm());
@@ -496,8 +499,9 @@ void PursuitControllerNode::publishStatus(
   status.mode = static_cast<uint8_t>(supervisor_.mode());
   status.mode_name = control::toString(supervisor_.mode());
   controller_->selectVariant();               // a solver compiled while idle is loaded now
-  status.controller = use_pid_ ? pid_.label() : controller_->label();  // e.g. "MPC N=20, ..."
-  const bool aware = use_pid_ ? pid_.perceptionAware() : controller_->perceptionAware();
+  status.controller = use_pid_ ? pid_.label() :  // e.g. "MPC N=20, ..."
+    pid_heading_ ? controller_->label() + " + PID heading" : controller_->label();
+  const bool aware = use_pid_ ? pid_.perceptionAware() : pid_heading_ || controller_->perceptionAware();
   status.yaw_mode = aware ? "pampc" : "translational";
   status.vertical_mode = use_pid_ ? pid_.name() : controller_->name();  // the law commands z too
   status.target_age = age ? static_cast<float>(*age) : -1.0f;

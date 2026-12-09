@@ -108,14 +108,22 @@ ControlCommand Pid::compute(const PursuitState & state, double dt)
   const Eigen::Vector3d v_chaser = state.v_target - state.v_rel;
   cmd.velocity = v_chaser + cmd.acceleration * dt;
 
-  if (perceptionAware() && std::isfinite(state.heading) && state.p_rel.head<2>().norm() > 1e-3) {
-    const double bearing = std::atan2(state.p_rel.y(), state.p_rel.x());
-    const double r_max = param("r_max", 1.2);
-    const double r = std::clamp(param("k_psi", 2.0) * wrapAngle(bearing - state.heading), -r_max, r_max);
-    cmd.yaw = wrapAngle(state.heading + r * dt);
-    cmd.yaw_rate = r;
+  if (perceptionAware()) {
+    heading(state, dt, cmd);
   }
   return cmd;
+}
+
+void Pid::heading(const PursuitState & state, double dt, ControlCommand & cmd) const
+{
+  if (!state.has_position || !std::isfinite(state.heading) || state.p_rel.head<2>().norm() <= 1e-3) {
+    return;
+  }
+  const double bearing = std::atan2(state.p_rel.y(), state.p_rel.x());
+  const double r_max = param("r_max", 1.2);
+  const double r = std::clamp(param("k_psi", 2.0) * wrapAngle(bearing - state.heading), -r_max, r_max);
+  cmd.yaw = wrapAngle(state.heading + r * dt);
+  cmd.yaw_rate = r;
 }
 
 }  // namespace aero_pursuit::control
