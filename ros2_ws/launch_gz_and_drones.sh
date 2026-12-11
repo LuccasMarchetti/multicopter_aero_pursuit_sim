@@ -155,10 +155,17 @@ fi
 source "$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh"
 export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_DIR/Tools/simulation/gz/models
 
-# Gazebo reachable over Tailscale (optional, e.g. a remote Gazebo GUI). Each computer has its own
-# gz-transport partition (default: its hostname): two GCSs on the same network would otherwise mix
-# their worlds (same world and model names: the PX4 received the IMU of both and never flew).
-if command -v tailscale &> /dev/null && TS_IP=$(tailscale ip -4 2>/dev/null) && [ -n "$TS_IP" ]; then
+# gz-transport on the loopback: Gazebo and the PX4 gz_bridge run on this computer. With GZ_IP on
+# the Tailscale address (tailscale0 carries no multicast), the topic discovery sometimes missed a
+# sensor: the PX4 started without the magnetometer, barometer or GPS ("Found 0 compass",
+# "barometer 0 missing"), never got a position and never took off. AERO_GZ_TAILSCALE=1 brings the
+# Tailscale address back (e.g. for a remote Gazebo GUI), with that risk.
+# Each computer has its own gz-transport partition (default: its hostname): two GCSs on the same
+# network would otherwise mix their worlds (same world and model names: the PX4 received the IMU of
+# both and never flew).
+export GZ_IP=127.0.0.1
+if [ "${AERO_GZ_TAILSCALE:-0}" = "1" ] && command -v tailscale &> /dev/null \
+  && TS_IP=$(tailscale ip -4 2>/dev/null) && [ -n "$TS_IP" ]; then
   export GZ_IP=$TS_IP
 fi
 export GZ_PARTITION="${AERO_GZ_PARTITION:-$(hostname)}"

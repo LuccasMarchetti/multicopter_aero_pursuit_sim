@@ -83,8 +83,12 @@ cmd_start() {
   local dir="$LOG_ROOT/$(date +%Y%m%d_%H%M%S)"
   mkdir -p "$dir/ros"
   link_latest "$dir"
-  # Own gz-transport partition per computer (see launch_gz_and_drones.sh).
+  # Own gz-transport partition per computer, on the loopback (see launch_gz_and_drones.sh): the
+  # ROS side (scenario runner, pose bridge) talks to the same Gazebo.
   export ROS_LOG_DIR="$dir/ros" LOG_DIR="$dir" GZ_PARTITION="${AERO_GZ_PARTITION:-$(hostname)}"
+  export GZ_IP=127.0.0.1
+  [ "${AERO_GZ_TAILSCALE:-0}" = "1" ] && command -v tailscale &> /dev/null \
+    && TS_IP=$(tailscale ip -4 2>/dev/null) && [ -n "$TS_IP" ] && export GZ_IP=$TS_IP
   # GZ_VERBOSE=1 exportado ligava o modo debug do gz-transport (flood no gazebo_px4.log).
   export SKIP_PX4_BUILD="${SKIP_PX4_BUILD:-}" GZ_SIM_VERBOSE="${GZ_SIM_VERBOSE:-${GZ_VERBOSE:-1}}"
   unset GZ_VERBOSE

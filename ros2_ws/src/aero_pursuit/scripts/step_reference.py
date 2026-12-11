@@ -65,7 +65,7 @@ class StepReference(Node):
         self.psi = math.pi / 2 - m.heading if math.isfinite(m.heading) else None
 
     def on_status(self, s):
-        running = s.state == RUNNING
+        running = s.state == RUNNING and not s.run_id.startswith('seno_')   # seno_*: sine_reference.py
         if running and (self.run is None or self.run[0] != s.run_id) and self.p is not None:
             t0 = self.get_clock().now().nanoseconds * 1e-9 - s.elapsed
             variant = 'rumo' if 'rumo' in s.run_id else 'xyz'
