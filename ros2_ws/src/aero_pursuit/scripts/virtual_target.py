@@ -13,14 +13,14 @@ Steps, run id degraus_<variant>_r<n> (variant with 'rumo' = heading steps, else 
        -> (0,0,0) (36 s): the pursuer must go onto the point.
   rumo (target_distance 7): 7 m away at bearing psi0 -> psi0+45 deg (6 s) -> psi0 (16 s)
        -> psi0-45 deg (26 s) -> psi0 (36 s), around the start point: heading steps only.
-  CSV <out>/degraus/<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi
+  CSV <out>/degraus/<date>_<time>_<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi
 
 Sinusoids, run id seno_f<freq>_<axis>-A<k>_r<n> (freq with '_' for the point; axis x, y, z or rumo;
 amplitude index k = 1..4), still for the first T_SETTLE s, then:
   x, y, z (target_distance 0): offset along the axis = A sin(2 pi f t), A = 0.1, 1, 10, 20 m
   rumo    (target_distance 7): bearing = psi0 + A sin(2 pi f t), A = 1, 10, 80, 180 deg, at 7 m
   The virtual target velocity goes too, as a real moving target would give it.
-  CSV <out>/seno/<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,
+  CSV <out>/seno/<date>_<time>_<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,
                                p_x,p_y,p_z,v_x,v_y,v_z,psi
 
 The reference point (local ENU) is also published on /virtual_target (PointStamped).
@@ -30,6 +30,7 @@ The reference point (local ENU) is also published on /virtual_target (PointStamp
 import math
 import os
 import re
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -129,7 +130,8 @@ class VirtualTarget(Node):
             self.run = (s.run_id, test, t0, self.p, self.psi or 0.0)
             folder = os.path.join(self.out, 'degraus' if test[0] == 'step' else 'seno')
             os.makedirs(folder, exist_ok=True)
-            self.csv = open(os.path.join(folder, s.run_id + '.csv'), 'w')
+            # Wall-clock prefix, like the session folders: the MPC and PD studies share run ids.
+            self.csv = open(os.path.join(folder, time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'), 'w')
             self.csv.write((STEP_COLUMNS if test[0] == 'step' else SINE_COLUMNS) + '\n')
             self.get_logger().info(f'run {s.run_id}: {test}, p0 {self.p}, psi0 {self.psi}')
         elif not test and self.run is not None:
