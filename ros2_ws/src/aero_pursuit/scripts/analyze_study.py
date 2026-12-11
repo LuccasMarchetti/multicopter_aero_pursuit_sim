@@ -113,19 +113,12 @@ def plot_metrics(folder: Path, groups: dict):
 
 def read_series(bag_dir: Path, topics: dict) -> dict:
     """{topic: [(t [s], message), ...]} from the MCAP rosbag of a session folder.
-    `topics`: {topic: message type string}, e.g. {'/pursuit/status': 'aero_pursuit/msg/PursuitStatus'}."""
-    import rosbag2_py
-    from rclpy.serialization import deserialize_message
-    from rosidl_runtime_py.utilities import get_message
-    reader = rosbag2_py.SequentialReader()
-    reader.open(rosbag2_py.StorageOptions(uri=str(bag_dir), storage_id='mcap'),
-                rosbag2_py.ConverterOptions('', ''))
-    reader.set_filter(rosbag2_py.StorageFilter(topics=list(topics)))
-    types = {t: get_message(ty) for t, ty in topics.items()}
+    `topics`: {topic: message type string}, e.g. {'/pursuit/status': 'aero_pursuit/msg/PursuitStatus'}
+    (the types come from the bag; only the topic names are used)."""
+    from bag_io import messages
     out = defaultdict(list)
-    while reader.has_next():
-        topic, data, stamp = reader.read_next()
-        out[topic].append((stamp * 1e-9, deserialize_message(data, types[topic])))
+    for topic, t, msg in messages(bag_dir, list(topics)):
+        out[topic].append((t, msg))
     return out
 
 

@@ -227,24 +227,13 @@ def availability_from_bag(session: Path) -> dict:
     """The session recorder's `availability` block computed from the rosbag, for sessions
     recorded before it existed: each /pursuit/status interval counts for every item seen less
     than 0.2 s before (target visible, tracker box, box on the target, 3D position)."""
-    import rosbag2_py
-    from rclpy.serialization import deserialize_message
-    from rosidl_runtime_py.utilities import get_message
-    reader = rosbag2_py.SequentialReader()
-    reader.open(rosbag2_py.StorageOptions(uri=str(session), storage_id='mcap'),
-                rosbag2_py.ConverterOptions('', ''))
-    reader.set_filter(rosbag2_py.StorageFilter(
-        topics=['/pursuit/status', '/acquisition/truth', '/target_3d_position']))
-    Truth = get_message('aero_pursuit/msg/TrackingTruth')
+    from bag_io import messages
     confirmed = 3  # TargetDetection.CONFIRMED
     last = dict.fromkeys(('visible', 'box', 'box_on_target', 'position'), -1e9)
     out = dict.fromkeys(AVAILABILITY, 0.0)
     prev = None
-    while reader.has_next():
-        topic, data, stamp = reader.read_next()
-        t = stamp * 1e-9
+    for topic, t, m in messages(session, ['/pursuit/status', '/acquisition/truth', '/target_3d_position']):
         if topic == '/acquisition/truth':
-            m = deserialize_message(data, Truth)
             if m.target_visible:
                 last['visible'] = t
             if m.tracker_status == confirmed:

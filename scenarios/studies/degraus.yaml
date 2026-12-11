@@ -1,6 +1,6 @@
 # Ensaios de degrau da monografia: resposta do MPC (+ PX4) a degraus de referência em x, y, z e
 # no rumo. Precisa do publicador do alvo virtual rodando junto (no contêiner da GCS):
-#   python3 ros2_ws/src/aero_pursuit/scripts/step_reference.py --ros-args -p use_sim_time:=true
+#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
 #   aero study scenarios/studies/degraus.yaml
 # Variante xyz: MPC translacional, distância 0 (o perseguidor vai até o ponto virtual):
 #   +2 m em x (6 s), +2 m em y (16 s), +2 m em z (26 s), volta à origem nos três eixos (36 s).

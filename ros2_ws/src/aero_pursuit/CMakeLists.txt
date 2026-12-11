@@ -444,8 +444,10 @@ foreach(model object_tracking_vittrack_2023sep.onnx nanotrackv2_nanotrack_backbo
 endforeach()
 install(PROGRAMS scripts/run_study.py scripts/analyze_study.py scripts/view_trajectories.py
   scripts/probe_acquisition.py scripts/calibrate_model_box.py scripts/image_error.py
-  scripts/chain_monitor.py
+  scripts/chain_monitor.py scripts/virtual_target.py
   DESTINATION lib/${PROJECT_NAME})
+# Module imported by the scripts above (rosbag reading), next to them.
+install(FILES scripts/bag_io.py DESTINATION lib/${PROJECT_NAME})
 
 # ==============================================================================
 # 6. Testes

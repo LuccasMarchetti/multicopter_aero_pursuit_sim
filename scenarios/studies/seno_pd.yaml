@@ -1,8 +1,8 @@
 # Referência senoidal para modelar a dinâmica do perseguidor (PD): um eixo por execução (x, y, z ou
 # rumo), 8 frequências (0.05, 0.1, 0.2, 0.5, 1, 2, 10 e 20 Hz; cenários seno/f*.yaml) e 4 amplitudes.
-# Sem malha de visão: a referência vem de um alvo virtual publicado por sine_reference.py direto em
+# Sem malha de visão: a referência vem de um alvo virtual publicado por virtual_target.py direto em
 # /target_3d_state_filtered. Precisa dele rodando junto (no contêiner da GCS):
-#   python3 ros2_ws/src/aero_pursuit/scripts/sine_reference.py --ros-args -p use_sim_time:=true
+#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
 # Pesos e ganhos iguais aos de degraus_pid.yaml. 10 e 20 Hz ficam acima do Nyquist do controlador (20 Hz) e as
 # amplitudes grandes saturam a aceleração: estão na matriz de propósito.
 name: seno_pd
@@ -42,7 +42,7 @@ axes:
     - {name: y, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 0.0, target_distance: 0.0}}}
     - {name: z, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 0.0, target_distance: 0.0}}}
     - {name: rumo, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 3.0, target_distance: 7.0}}}
-  amplitude:   # x, y, z: 0.1, 1, 10, 20 m; rumo: 1, 10, 80, 180 graus (sine_reference.py)
+  amplitude:   # x, y, z: 0.1, 1, 10, 20 m; rumo: 1, 10, 80, 180 graus (virtual_target.py)
     - {name: A1}
     - {name: A2}
     - {name: A3}

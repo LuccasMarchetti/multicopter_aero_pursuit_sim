@@ -140,28 +140,15 @@ def resample(ts: list, xs: list, t0: float):
 
 
 def load_session(folder: Path) -> dict:
-    import rosbag2_py
-    from rclpy.serialization import deserialize_message
-    from nav_msgs.msg import Odometry
-    from tf2_msgs.msg import TFMessage
-    from visualization_msgs.msg import MarkerArray
-
-    reader = rosbag2_py.SequentialReader()
-    reader.open(rosbag2_py.StorageOptions(uri=str(folder), storage_id='mcap'),
-                rosbag2_py.ConverterOptions('', ''))
-    available = {t.name for t in reader.get_all_topics_and_types()}
-    wanted = ['/tf', '/target_3d_state_filtered', '/scenario/paths']
-    reader.set_filter(rosbag2_py.StorageFilter(topics=[t for t in wanted if t in available]))
+    from bag_io import messages
 
     poses = {}            # child frame of the world -> ([t], [xyz])
     world = None
     est_t, est_rel = [], []
     planned, target_name = [], None
-    while reader.has_next():
-        topic, data, stamp = reader.read_next()
-        t = stamp * 1e-9
+    for topic, t, msg in messages(folder, ['/tf', '/target_3d_state_filtered', '/scenario/paths']):
         if topic == '/tf':
-            for tf in deserialize_message(data, TFMessage).transforms:
+            for tf in msg.transforms:
                 parent, child = tf.header.frame_id, tf.child_frame_id
                 # World frame: the parent of the model poses (lawn, world, ...).
                 # (not x500_*_enu, a child of the pursuer body: a bag that starts with it picked the body as the world)
@@ -175,11 +162,11 @@ def load_session(folder: Path) -> dict:
                 ts.append(t)
                 xs.append((p.x, p.y, p.z))
         elif topic == '/target_3d_state_filtered':
-            p = deserialize_message(data, Odometry).pose.pose.position
+            p = msg.pose.pose.position
             est_t.append(t)
             est_rel.append((p.x, p.y, p.z))
         elif topic == '/scenario/paths':
-            for m in deserialize_message(data, MarkerArray).markers:
+            for m in msg.markers:
                 if m.ns.startswith('scenario/') and m.points:
                     target_name = m.ns.split('/', 1)[1]
                     planned = [(q.x, q.y, q.z) for q in m.points]

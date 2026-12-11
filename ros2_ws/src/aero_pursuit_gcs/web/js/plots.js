@@ -5,7 +5,7 @@ import { h, button, select, section, textInput, toast, PALETTE } from './ui.js';
 
 const TEL_FIELDS = {
   metrics: ['position_error', 'velocity_error', 'range_error', 'los_error', 'camera_off_axis',
-    'image_azimuth', 'image_elevation', 'rmse_image', 'acceleration', 'deadband_factor', 'thrust_ratio', 'tilt', 'solve_time_us', 'rmse_position',
+    'image_azimuth', 'image_elevation', 'rmse_image', 'acceleration', 'tilt', 'solve_time_us', 'rmse_position',
     'rmse_velocity', 'rmse_los', 'max_position_error', 'effort_l2', 'effort_l1', 'engaged_time'],
   status: ['range', 'range_error', 'command_speed', 'target_age', 'bearing_age', 'mode'],
   detection: ['score', 'depth', 'azimuth', 'elevation', 'processing_time_ms', 'status'],

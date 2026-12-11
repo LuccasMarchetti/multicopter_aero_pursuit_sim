@@ -21,9 +21,8 @@ import statistics
 from collections import defaultdict
 
 import numpy as np
-import rosbag2_py
-from rclpy.serialization import deserialize_message
-from rosidl_runtime_py.utilities import get_message
+
+from bag_io import messages
 
 
 def rotation(q):
@@ -37,14 +36,10 @@ def analyze(session, args):
     bags = glob.glob(session + '/*.mcap')
     if not bags:
         return None
-    reader = rosbag2_py.SequentialReader()
-    reader.open(rosbag2_py.StorageOptions(uri=bags[0], storage_id='mcap'), rosbag2_py.ConverterOptions('', ''))
-    types = {t.name: t.type for t in reader.get_all_topics_and_types()}
     dynamic, static, modes = {}, {}, []
-    while reader.has_next():
-        topic, data, _ = reader.read_next()
+    for topic, _, msg in messages(bags[0], ['/tf', '/tf_static', '/pursuit/status']):
         if topic in ('/tf', '/tf_static'):
-            for tf in deserialize_message(data, get_message(types[topic])).transforms:
+            for tf in msg.transforms:
                 key = (tf.header.frame_id, tf.child_frame_id)
                 t = tf.transform.translation
                 value = (np.array([t.x, t.y, t.z]), rotation(tf.transform.rotation))
@@ -54,7 +49,7 @@ def analyze(session, args):
                     stamp = tf.header.stamp.sec + tf.header.stamp.nanosec * 1e-9
                     dynamic.setdefault(key, []).append((stamp, value))
         elif topic == '/pursuit/status':
-            m = deserialize_message(data, get_message(types[topic]))
+            m = msg
             modes.append((m.header.stamp.sec + m.header.stamp.nanosec * 1e-9, m.mode_name))
     stamps = {}
     for key, seq in dynamic.items():

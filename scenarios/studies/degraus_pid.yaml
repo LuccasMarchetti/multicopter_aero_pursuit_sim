@@ -1,7 +1,7 @@
 # Os mesmos degraus de degraus.yaml com o PID (control/pid.cpp) no lugar do MPC, para comparar.
 # Ganhos por alocação de polos: ζ = 0,7, ωn = 2 rad/s (PD; α = 0), mesmos limites de aceleração.
 # Precisa do alvo virtual rodando junto (no contêiner da GCS):
-#   python3 ros2_ws/src/aero_pursuit/scripts/step_reference.py --ros-args -p use_sim_time:=true
+#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
 #   aero study scenarios/studies/degraus_pid.yaml
 name: degraus_pid
 repetitions: 1
