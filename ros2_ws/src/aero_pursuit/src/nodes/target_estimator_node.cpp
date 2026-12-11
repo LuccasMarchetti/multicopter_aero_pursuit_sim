@@ -64,6 +64,9 @@ TargetEstimatorNode::TargetEstimatorNode(const rclcpp::NodeOptions & options)
   pub_accel_ = create_publisher<geometry_msgs::msg::AccelWithCovarianceStamped>(
     declare_parameter<std::string>("accel_output_topic", "/target_3d_accel_filtered"), 10);
   pub_marker_ = create_publisher<visualization_msgs::msg::Marker>("/target_marker", 10);
+  // Reliable + transient local (last 20): a GCS that opens later still sees the recent ones.
+  pub_event_ = create_publisher<msg::EstimatorEvent>(
+    "/target_estimator/events", rclcpp::QoS(20).reliable().transient_local());
 
   sub_measurement_ = create_subscription<PointStamped>(
     input_topic, 10, [this](const PointStamped & msg) {onMeasurement(msg);});
@@ -179,6 +182,7 @@ void TargetEstimatorNode::setTrackingSource(bool use_tf, const std::string & tar
     omni_target_prev_.reset();
     omni_target_vel_.reset();
     kf_->invalidate();  // Resets the filter for a clean transition
+    publishEvent(msg::EstimatorEvent::SOURCE, now(), std::nan(""), std::nan(""));
     RCLCPP_INFO(get_logger(), ">>> Measurement source: %s <<<",
       use_tf_tracking_ ? ("target TF '" + tf_target_frame_ + "'").c_str() : "VISION");
   }
@@ -236,6 +240,7 @@ rcl_interfaces::msg::SetParametersResult TargetEstimatorNode::onParameters(
   }
   if (kf_changed) {
     buildFilter();
+    publishEvent(msg::EstimatorEvent::MODEL, now(), std::nan(""), std::nan(""));
   }
   setTrackingSource(use_tf, target_frame);
 
@@ -457,6 +462,8 @@ void TargetEstimatorNode::processMeasurementEnu(const Eigen::Vector3d & z, const
 {
   const double dt = (stamp - last_stamp_).seconds();
   if (!kf_->initialized() || dt > reset_timeout_ || dt < 0.0) {
+    publishEvent(kf_->initialized() ? msg::EstimatorEvent::TIMEOUT : msg::EstimatorEvent::INIT,
+      stamp, kf_->initialized() ? dt : std::nan(""), std::nan(""));
     kf_->reset(z);
     gate_rejections_ = 0;
     last_stamp_ = stamp;
@@ -478,18 +485,42 @@ void TargetEstimatorNode::processMeasurementEnu(const Eigen::Vector3d & z, const
   last_stamp_ = stamp;
 
   if (!kf_->update(z, gate_chi2_)) {
+    ++rejections_;
     if (++gate_rejections_ >= max_gate_rejections_) {
       RCLCPP_WARN(get_logger(), "%d measurements rejected in a row: resetting the filter.",
         gate_rejections_);
+      publishEvent(msg::EstimatorEvent::GATING, stamp, dt, kf_->lastNis());
       kf_->reset(z);
       gate_rejections_ = 0;
     } else {
+      publishEvent(msg::EstimatorEvent::REJECTED, stamp, dt, kf_->lastNis());
       return;  // Keeps only the prediction; does not publish a spurious measurement
     }
   } else {
     gate_rejections_ = 0;
   }
   publishEstimate(stamp);
+}
+
+void TargetEstimatorNode::publishEvent(uint8_t kind, const rclcpp::Time & stamp, double gap, double nis)
+{
+  static const char * const kNames[] = {"init", "timeout", "gating", "rejected", "source", "model"};
+  if (kind != msg::EstimatorEvent::REJECTED) {
+    ++resets_;
+  }
+  if (!pub_event_) {
+    return;  // Parameters applied before the publishers exist (constructor)
+  }
+  msg::EstimatorEvent e;
+  e.header.stamp = stamp;
+  e.header.frame_id = enu_frame_;
+  e.kind = kind;
+  e.kind_name = kind < 6 ? kNames[kind] : "?";
+  e.gap = static_cast<float>(gap);
+  e.nis = static_cast<float>(nis);
+  e.resets = resets_;
+  e.rejections = rejections_;
+  pub_event_->publish(e);
 }
 
 void TargetEstimatorNode::publishEstimate(const rclcpp::Time & stamp)

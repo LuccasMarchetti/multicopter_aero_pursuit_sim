@@ -67,7 +67,8 @@ bool ConstantVelocityKF::update(const Eigen::Vector3d & z, double gate_chi2)
   S.diagonal().array() += r_var;
 
   const Eigen::LLT<Eigen::Matrix3d> S_llt(S);
-  if (gate_chi2 > 0.0 && y.dot(S_llt.solve(y)) > gate_chi2) {
+  nis_ = y.dot(S_llt.solve(y));
+  if (gate_chi2 > 0.0 && nis_ > gate_chi2) {
     return false;
   }
 

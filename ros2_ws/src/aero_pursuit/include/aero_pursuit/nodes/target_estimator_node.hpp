@@ -2,6 +2,7 @@
 
 #include "aero_pursuit/estimation/constant_velocity_kf.hpp"
 #include "aero_pursuit/estimation/singer_kf.hpp"
+#include "aero_pursuit/msg/estimator_event.hpp"
 #include "aero_pursuit/msg/target_bearing.hpp"
 #include "aero_pursuit/msg/target_tf_cmd.hpp"
 
@@ -93,6 +94,8 @@ private:
   /// Omniscient acceleration by a quadratic least-squares fit of the target positions in the window.
   std::optional<Eigen::Vector3d> windowedAcceleration(double t, const Eigen::Vector3d & p);
   rclcpp::Time measurementTime(const builtin_interfaces::msg::Time & stamp);
+  /// Publishes what happened to the filter on /target_estimator/events (counts resets/rejections).
+  void publishEvent(uint8_t kind, const rclcpp::Time & stamp, double gap, double nis);
 
   // Configuration
   std::string base_frame_;
@@ -121,6 +124,8 @@ private:
   std::deque<std::pair<double, Eigen::Vector3d>> omni_target_hist_;
   double omni_accel_window_ = 0.0;
   int gate_rejections_ = 0;
+  uint32_t resets_ = 0;       ///< Filter (re)starts, for /target_estimator/events
+  uint32_t rejections_ = 0;   ///< Measurements rejected by the gate
   std::optional<Eigen::Quaterniond> q_enu_flu_;
   std::deque<std::pair<rclcpp::Time, Eigen::Quaterniond>> attitude_history_;
   double attitude_history_sec_ = 1.0;
@@ -143,6 +148,7 @@ private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_handle_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pub_odom_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr pub_marker_;
+  rclcpp::Publisher<msg::EstimatorEvent>::SharedPtr pub_event_;
   rclcpp::TimerBase::SharedPtr omniscient_timer_;
 };
 

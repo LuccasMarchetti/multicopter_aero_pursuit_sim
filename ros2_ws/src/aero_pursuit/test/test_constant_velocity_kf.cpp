@@ -33,7 +33,10 @@ TEST(ConstantVelocityKF, GateRejectsOutlier)
   }
   kf.predict(0.033);
   EXPECT_FALSE(kf.update(Eigen::Vector3d(15.0, 0.0, 0.0), 16.27));
+  EXPECT_GT(kf.lastNis(), 16.27);   // the NIS of the rejected measurement is kept
   EXPECT_NEAR(kf.position().x(), 5.0, 0.05);
+  EXPECT_TRUE(kf.update(Eigen::Vector3d(5.0, 0.0, 0.0), 16.27));
+  EXPECT_LT(kf.lastNis(), 16.27);
 }
 
 TEST(ConstantVelocityKF, FrameVelocityInputTracksManeuveringChaser)

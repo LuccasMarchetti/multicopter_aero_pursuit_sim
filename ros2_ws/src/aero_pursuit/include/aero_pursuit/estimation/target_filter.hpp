@@ -2,6 +2,8 @@
 
 #include <Eigen/Dense>
 
+#include <limits>
+
 namespace aero_pursuit::estimation
 {
 
@@ -28,6 +30,11 @@ public:
   virtual Eigen::Vector3d acceleration() const {return Eigen::Vector3d::Zero();}
   virtual CovariancePV covariancePV() const = 0;
   virtual Eigen::Matrix3d covarianceA() const {return Eigen::Matrix3d::Zero();}
+  /// Normalized innovation squared y' S^-1 y of the last update (accepted or not); NaN before one.
+  double lastNis() const {return nis_;}
+
+protected:
+  double nis_ = std::numeric_limits<double>::quiet_NaN();
 };
 
 }  // namespace aero_pursuit::estimation

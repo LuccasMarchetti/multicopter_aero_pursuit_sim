@@ -71,7 +71,8 @@ bool SingerKF::update(const Eigen::Vector3d & z, double gate_chi2)
   Eigen::Matrix3d S = P_.topLeftCorner<3, 3>();
   S.diagonal().array() += r;
   const Eigen::LLT<Eigen::Matrix3d> S_llt(S);
-  if (gate_chi2 > 0.0 && y.dot(S_llt.solve(y)) > gate_chi2) {
+  nis_ = y.dot(S_llt.solve(y));
+  if (gate_chi2 > 0.0 && nis_ > gate_chi2) {
     return false;
   }
   const Eigen::Matrix<double, 9, 3> PHt = P_.leftCols<3>();

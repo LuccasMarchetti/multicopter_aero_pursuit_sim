@@ -1,6 +1,7 @@
 // Aero GCS: wires connection, state, video, 3D, plots and tabs.
 
 import { controlPanel } from './control.js';
+import { monitorPanel } from './monitor.js';
 import { h, fmt, grade } from './ui.js';
 import { Ctl } from './ctl.js';
 import { VideoView } from './video.js';
@@ -124,6 +125,7 @@ const topics = topicsPanel(ctl);
 const network = networkPanel(ctl, state, video);
 const scenarios = scenariosPanel(ctl, state, scenarioLayer, showView);
 const control = controlPanel(ctl);
+const monitor = monitorPanel(ctl);
 // Order of the usage flow: start the simulation -> pursue -> move drones -> scenarios
 // -> analyze; then the fine-tuning and diagnostics tabs.
 const TABS = [
@@ -134,6 +136,7 @@ const TABS = [
   ['joy', 'Joystick', joystickPanel(ctl)],
   ['scenarios', 'Scenarios', scenarios.el, scenarios.onShow],
   ['plots', 'Plots', plotsPanel(ctl, state, plot, showView)],
+  ['monitor', 'Monitor', monitor.el, monitor.onShow],
   ['params', 'Parameters', params.el, params.refresh],
   ['video', 'Video', streamPanel(ctl, state, video)],
   ['topics', 'Topics', topics.el, topics.refresh],

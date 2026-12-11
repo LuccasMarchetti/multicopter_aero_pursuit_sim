@@ -214,4 +214,11 @@
       <param name="use_sim_time" value="$(var use_sim_time)"/>
     </composable_node>
   </node_container>
+
+  <!-- Chain monitor (GCS Monitor tab): filter error against the simulator truth (/monitor/kf) and
+       the age of the information at each stage, camera -> control (/monitor/latency). -->
+  <node pkg="aero_pursuit" exec="chain_monitor.py" name="chain_monitor" output="log">
+    <param name="use_sim_time" value="$(var use_sim_time)"/>
+    <param name="world_frame" value="$(var parent_frame)"/>
+  </node>
 </launch>

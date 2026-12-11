@@ -77,6 +77,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ScenarioStatus.msg"
   "msg/TrackingTruth.msg"
   "msg/SpectatorCommand.msg"
+  "msg/EstimatorEvent.msg"
+  "msg/KfMonitor.msg"
+  "msg/LatencyMonitor.msg"
   "srv/ScenarioCommand.srv"
   "srv/SetDrones.srv"
   DEPENDENCIES std_msgs geometry_msgs
@@ -441,6 +444,7 @@ foreach(model object_tracking_vittrack_2023sep.onnx nanotrackv2_nanotrack_backbo
 endforeach()
 install(PROGRAMS scripts/run_study.py scripts/analyze_study.py scripts/view_trajectories.py
   scripts/probe_acquisition.py scripts/calibrate_model_box.py scripts/image_error.py
+  scripts/chain_monitor.py
   DESTINATION lib/${PROJECT_NAME})
 
 # ==============================================================================
