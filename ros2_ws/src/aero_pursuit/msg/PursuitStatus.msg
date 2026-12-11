@@ -17,7 +17,7 @@ float32 bearing_age     # Age of the last line of sight [s] (-1 if there was nev
 float32 range           # Distance to the target [m]
 float32 range_error     # Distance - safety distance [m]
 float32 command_speed   # Norm of the commanded velocity [m/s]
-string output            # What goes to the PX4: trajectory | attitude | thrust_torque | motors
+string output            # What goes to the PX4: always trajectory (TrajectorySetpoint)
 # Own motion (PX4) and the target's estimated from it (v_target = v_own + estimated v_rel), ENU
 float32[3] chaser_velocity   # [m/s] (NaN unknown)
 float32 chaser_yaw_rate      # Body z rate (FLU, + counterclockwise) [rad/s]
