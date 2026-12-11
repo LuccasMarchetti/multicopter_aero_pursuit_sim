@@ -1,5 +1,6 @@
 #pragma once
 
+#include "aero_pursuit/common/param_binding.hpp"
 #include "aero_pursuit/msg/target_bearing.hpp"
 #include "aero_pursuit/msg/target_detection.hpp"
 #include "aero_pursuit/perception/camera_model.hpp"
@@ -141,6 +142,7 @@ private:
   rclcpp::Publisher<msg::TargetDetection>::SharedPtr pub_detection_;
   rclcpp::Publisher<Image>::SharedPtr pub_debug_;
   rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr pub_debug_compressed_;
+  ParamBinding params_{*this};  ///< Runtime-changeable parameters (see the constructor)
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_handle_;
 };
 
