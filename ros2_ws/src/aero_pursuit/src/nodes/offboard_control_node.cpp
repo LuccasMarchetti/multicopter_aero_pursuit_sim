@@ -30,16 +30,6 @@ OffboardControlNode::OffboardControlNode(const rclcpp::NodeOptions & options)
   const auto ns = declare_parameter<std::string>("px4_namespace", "");
   target_system_ = static_cast<uint8_t>(declare_parameter<int>("target_system", 1));
   const auto input_topic = declare_parameter<std::string>("input_topic", "/offboard/trajectory_setpoint");
-  const auto attitude_input_topic =
-    declare_parameter<std::string>("attitude_input_topic", "/offboard/attitude_setpoint");
-  const auto attitude_output_topic =
-    ns + declare_parameter<std::string>("attitude_output_topic", "/fmu/in/vehicle_attitude_setpoint_v1");
-  const auto thrust_input_topic =
-    declare_parameter<std::string>("thrust_input_topic", "/offboard/thrust_setpoint");
-  const auto torque_input_topic =
-    declare_parameter<std::string>("torque_input_topic", "/offboard/torque_setpoint");
-  const auto motors_input_topic =
-    declare_parameter<std::string>("motors_input_topic", "/offboard/actuator_motors");
   const auto local_position_topic =
     ns + declare_parameter<std::string>("local_position_topic", "/fmu/out/vehicle_local_position_v1");
   const auto status_topic =
@@ -47,7 +37,6 @@ OffboardControlNode::OffboardControlNode(const rclcpp::NodeOptions & options)
   takeoff_altitude_ = static_cast<float>(declare_parameter<double>("takeoff_altitude", 5.0));
   takeoff_tolerance_ = static_cast<float>(declare_parameter<double>("takeoff_tolerance", 0.5));
   setpoint_timeout_ = declare_parameter<double>("setpoint_timeout", 0.5);
-  attitude_timeout_ = declare_parameter<double>("attitude_setpoint_timeout", 0.25);
   command_retry_period_ = declare_parameter<double>("command_retry_period", 1.0);
   prestream_cycles_ = static_cast<int>(declare_parameter<int>("prestream_cycles", 10));
   const double rate_hz = declare_parameter<double>("rate_hz", 20.0);
@@ -74,23 +63,11 @@ OffboardControlNode::OffboardControlNode(const rclcpp::NodeOptions & options)
 
   pub_mode_ = create_publisher<px4_msgs::msg::OffboardControlMode>(ns + "/fmu/in/offboard_control_mode", 10);
   pub_setpoint_ = create_publisher<TrajectorySetpoint>(ns + "/fmu/in/trajectory_setpoint", 10);
-  pub_attitude_ = create_publisher<AttitudeSetpoint>(attitude_output_topic, 10);
-  pub_thrust_ = create_publisher<ThrustSetpoint>(ns + "/fmu/in/vehicle_thrust_setpoint", 10);
-  pub_torque_ = create_publisher<TorqueSetpoint>(ns + "/fmu/in/vehicle_torque_setpoint", 10);
-  pub_motors_ = create_publisher<ActuatorMotors>(ns + "/fmu/in/actuator_motors", 10);
   pub_state_ = create_publisher<std_msgs::msg::String>("~/state", rclcpp::QoS(1).reliable().transient_local());
   command_client_ = create_client<VehicleCommandSrv>(ns + "/fmu/vehicle_command");
 
   sub_external_ = create_subscription<TrajectorySetpoint>(
     input_topic, 10, [this](const TrajectorySetpoint & msg) {onExternalSetpoint(msg);});
-  sub_external_attitude_ = create_subscription<AttitudeSetpoint>(
-    attitude_input_topic, 10, [this](const AttitudeSetpoint & msg) {onExternalAttitude(msg);});
-  sub_external_torque_ = create_subscription<TorqueSetpoint>(
-    torque_input_topic, 10, [this](const TorqueSetpoint & msg) {onExternalTorque(msg);});
-  sub_external_thrust_ = create_subscription<ThrustSetpoint>(
-    thrust_input_topic, 10, [this](const ThrustSetpoint & msg) {onExternalThrust(msg);});
-  sub_external_motors_ = create_subscription<ActuatorMotors>(
-    motors_input_topic, 10, [this](const ActuatorMotors & msg) {onExternalMotors(msg);});
   sub_local_position_ = create_subscription<px4_msgs::msg::VehicleLocalPosition>(
     local_position_topic, rclcpp::SensorDataQoS(),
     [this](const px4_msgs::msg::VehicleLocalPosition & msg) {onLocalPosition(msg);});
@@ -238,7 +215,6 @@ bool OffboardControlNode::acceptExternal()
 void OffboardControlNode::onExternalSetpoint(const TrajectorySetpoint & msg)
 {
   if (acceptExternal()) {
-    external_attitude_ = false;
     if (!acceleration_feedforward_ && finite3(msg.velocity)) {
       TrajectorySetpoint sp = msg;
       sp.acceleration = {NAN, NAN, NAN};
@@ -247,95 +223,6 @@ void OffboardControlNode::onExternalSetpoint(const TrajectorySetpoint & msg)
     }
     publish(msg);  // Immediate forwarding: no extra timer latency
   }
-}
-
-void OffboardControlNode::onExternalAttitude(const AttitudeSetpoint & msg)
-{
-  const bool finite = std::isfinite(msg.q_d[0]) && std::isfinite(msg.q_d[1]) &&
-    std::isfinite(msg.q_d[2]) && std::isfinite(msg.q_d[3]) && std::isfinite(msg.thrust_body[2]);
-  if (!finite) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Invalid attitude setpoint (NaN).");
-    return;
-  }
-  if (!acceptExternal()) {
-    return;
-  }
-  external_attitude_ = true;
-  publishDirectMode(true, false, false);
-  AttitudeSetpoint out = msg;
-  out.timestamp = timestampUs();
-  pub_attitude_->publish(out);
-}
-
-void OffboardControlNode::publishDirectMode(bool attitude, bool thrust_and_torque, bool direct_actuator)
-{
-  px4_msgs::msg::OffboardControlMode mode{};
-  mode.attitude = attitude;
-  mode.thrust_and_torque = thrust_and_torque;
-  mode.direct_actuator = direct_actuator;
-  mode.timestamp = timestampUs();
-  pub_mode_->publish(mode);
-}
-
-void OffboardControlNode::onExternalTorque(const TorqueSetpoint & msg)
-{
-  std::lock_guard<std::mutex> lock(pair_mutex_);
-  pending_torque_ = msg;
-  relayThrustTorque();
-}
-
-void OffboardControlNode::onExternalThrust(const ThrustSetpoint & msg)
-{
-  std::lock_guard<std::mutex> lock(pair_mutex_);
-  pending_thrust_ = msg;
-  relayThrustTorque();
-}
-
-void OffboardControlNode::relayThrustTorque()
-{
-  if (!pending_torque_ || !pending_thrust_ ||
-    pending_torque_->timestamp_sample != pending_thrust_->timestamp_sample)
-  {
-    return;  // Waits for the other member of the pair (or a newer pair)
-  }
-  const auto & t = pending_torque_->xyz;
-  const auto & f = pending_thrust_->xyz;
-  const bool finite = std::isfinite(f[0]) && std::isfinite(f[1]) && std::isfinite(f[2]) &&
-    std::isfinite(t[0]) && std::isfinite(t[1]) && std::isfinite(t[2]);
-  if (!finite) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Invalid thrust/torque setpoint (NaN).");
-  } else if (acceptExternal()) {
-    external_attitude_ = true;
-    publishDirectMode(false, true, false);
-    const uint64_t ts = timestampUs();
-    TorqueSetpoint torque = *pending_torque_;
-    torque.timestamp = ts;
-    pub_torque_->publish(torque);
-    ThrustSetpoint thrust = *pending_thrust_;
-    thrust.timestamp = ts;
-    pub_thrust_->publish(thrust);
-  }
-  pending_torque_.reset();
-  pending_thrust_.reset();
-}
-
-void OffboardControlNode::onExternalMotors(const ActuatorMotors & msg)
-{
-  for (int i = 0; i < 4; ++i) {
-    const float u = msg.control[static_cast<std::size_t>(i)];
-    if (!std::isfinite(u) || u < 0.0f || u > 1.0f) {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Invalid motor command: %f", u);
-      return;
-    }
-  }
-  if (!acceptExternal()) {
-    return;
-  }
-  external_attitude_ = true;
-  publishDirectMode(false, false, true);
-  ActuatorMotors out = msg;
-  out.timestamp = timestampUs();
-  pub_motors_->publish(out);
 }
 
 void OffboardControlNode::onTimer()
@@ -412,10 +299,9 @@ void OffboardControlNode::onTimer()
       break;
 
     case State::kExternal: {
-      // An old attitude is more dangerous than an old velocity (tilt kept): shorter timeout.
-      const double timeout = external_attitude_ ? attitude_timeout_ : setpoint_timeout_;
-      if ((steady_clock_.now() - last_external_time_).seconds() > timeout) {
-        RCLCPP_WARN(get_logger(), "No external setpoints for %.2f s: holding position.", timeout);
+      if ((steady_clock_.now() - last_external_time_).seconds() > setpoint_timeout_) {
+        RCLCPP_WARN(get_logger(), "No external setpoints for %.2f s: holding position.",
+          setpoint_timeout_);
         latchHoldAtCurrent();
         transition(State::kHold);
         break;

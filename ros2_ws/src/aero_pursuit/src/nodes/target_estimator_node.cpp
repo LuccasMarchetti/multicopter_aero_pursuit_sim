@@ -30,30 +30,42 @@ TargetEstimatorNode::TargetEstimatorNode(const rclcpp::NodeOptions & options)
   tf_target_frame_ = declare_parameter<std::string>("default_target_frame", "X4");
   world_frame_ = declare_parameter<std::string>("world_frame", "lawn");
   use_tf_tracking_ = declare_parameter<bool>("use_tf_tracking", false);
-  reset_timeout_ = declare_parameter<double>("reset_timeout", 1.0);
-  gate_chi2_ = declare_parameter<double>("gating_chi2", 16.27);  // 99,9% p/ 3 GDL
-  max_gate_rejections_ = static_cast<int>(declare_parameter<int>("max_gate_rejections", 5));
+  // Runtime-changeable parameters (ParamBinding: the member follows the parameter; the
+  // on-set callback, onParameters, does the rest). use_tf_tracking and default_target_frame
+  // are also runtime-changeable, but go through setTrackingSource in onParameters.
+  params_.bind<double>("reset_timeout", reset_timeout_, 1.0);
+  params_.bind<double>("gating_chi2", gate_chi2_, 16.27);  // 99,9% p/ 3 GDL
+  params_.bind<int>("max_gate_rejections", max_gate_rejections_, 5);
   const double tf_rate = declare_parameter<double>("tf_lookup_rate", 30.0);
   const double enu_tf_rate = declare_parameter<double>("enu_tf_rate", 50.0);
   attitude_history_sec_ = declare_parameter<double>("attitude_history_sec", 1.0);
   const auto odometry_topic =
     declare_parameter<std::string>("odometry_topic", "/fmu/out/vehicle_odometry");
-  compensate_chaser_motion_ = declare_parameter<bool>("compensate_chaser_motion", true);
+  params_.bind<bool>("compensate_chaser_motion", compensate_chaser_motion_, true);
   enu_tf_period_ = enu_tf_rate > 0.0 ? 1.0 / enu_tf_rate : 0.0;
 
   rcl_interfaces::msg::ParameterDescriptor model_desc;
   model_desc.description =
     "cv (constant velocity) | singer (target acceleration as a Gauss-Markov process)";
-  kf_model_ = declare_parameter<std::string>("kf_model", "cv", model_desc);
-  cv_params_.process_noise_std = declare_parameter<double>("process_noise_std", 0.5);
-  cv_params_.measurement_noise_std = declare_parameter<double>("measurement_noise_std", 0.05);
-  cv_params_.initial_velocity_std = declare_parameter<double>("initial_velocity_std", 1.0);
-  singer_params_.accel_std = declare_parameter<double>("singer.accel_std", 1.0);
-  singer_params_.accel_tau = declare_parameter<double>("singer.accel_tau", 1.0);
+  // Filter parameters: a change of any of them rebuilds the filter (onParameters).
+  kf_model_ = params_.declare<std::string>("kf_model", "cv",
+      [this](const std::string & v) {kf_model_ = v;}, model_desc,
+      [](const std::string & v) -> std::string {
+        return v == "cv" || v == "singer" ? "" : "invalid kf_model: '" + v + "' (cv|singer)";
+      });
+  params_.bind<double>("process_noise_std", cv_params_.process_noise_std, 0.5);
+  params_.bind<double>("measurement_noise_std", cv_params_.measurement_noise_std, 0.05);
+  params_.bind<double>("initial_velocity_std", cv_params_.initial_velocity_std, 1.0);
+  params_.bind<double>("singer.accel_std", singer_params_.accel_std, 1.0);
+  params_.bind<double>("singer.accel_tau", singer_params_.accel_tau, 1.0);
   rcl_interfaces::msg::ParameterDescriptor win_desc;
   win_desc.description = "Omniscient: 0 = acceleration from the 2nd difference of two poses (exact, but with the "
     "noise of the interval between stamps); > 0 = quadratic fit of the poses in this window [s]";
-  omni_accel_window_ = declare_parameter<double>("omniscient_accel_window", 0.0, win_desc);
+  omni_accel_window_ = params_.declare<double>("omniscient_accel_window", 0.0,
+      [this](double v) {
+        omni_accel_window_ = std::max(0.0, v);
+        omni_target_hist_.clear();
+      }, win_desc);
   buildFilter();
 
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
@@ -191,61 +203,28 @@ void TargetEstimatorNode::setTrackingSource(bool use_tf, const std::string & tar
 rcl_interfaces::msg::SetParametersResult TargetEstimatorNode::onParameters(
   const std::vector<rclcpp::Parameter> & params)
 {
-  bool use_tf = use_tf_tracking_;
-  std::string target_frame = tf_target_frame_;
-  bool kf_changed = false;
-
-  for (const auto & p : params) {
-    const auto & name = p.get_name();
-    if (name == "use_tf_tracking") {
-      use_tf = p.as_bool();
-    } else if (name == "default_target_frame") {
-      target_frame = p.as_string();
-    } else if (name == "reset_timeout") {
-      reset_timeout_ = p.as_double();
-    } else if (name == "compensate_chaser_motion") {
-      compensate_chaser_motion_ = p.as_bool();
-    } else if (name == "gating_chi2") {
-      gate_chi2_ = p.as_double();
-    } else if (name == "max_gate_rejections") {
-      max_gate_rejections_ = static_cast<int>(p.as_int());
-    } else if (name == "kf_model") {
-      if (p.as_string() != "cv" && p.as_string() != "singer") {
-        rcl_interfaces::msg::SetParametersResult bad;
-        bad.successful = false;
-        bad.reason = "invalid kf_model: '" + p.as_string() + "' (cv|singer)";
-        return bad;
-      }
-      kf_model_ = p.as_string();
-      kf_changed = true;
-    } else if (name == "process_noise_std") {
-      cv_params_.process_noise_std = p.as_double();
-      kf_changed = true;
-    } else if (name == "measurement_noise_std") {
-      cv_params_.measurement_noise_std = p.as_double();
-      kf_changed = true;
-    } else if (name == "initial_velocity_std") {
-      cv_params_.initial_velocity_std = p.as_double();
-      kf_changed = true;
-    } else if (name == "singer.accel_std") {
-      singer_params_.accel_std = p.as_double();
-      kf_changed = true;
-    } else if (name == "omniscient_accel_window") {
-      omni_accel_window_ = std::max(0.0, p.as_double());
-      omni_target_hist_.clear();
-    } else if (name == "singer.accel_tau") {
-      singer_params_.accel_tau = p.as_double();
-      kf_changed = true;
-    }
+  // Validates the batch (kf_model), then updates the bound members.
+  const auto result = params_.apply(params);
+  if (!result.successful) {
+    return result;
   }
-  if (kf_changed) {
-    buildFilter();
+  if (ParamBinding::contains(params, {"kf_model", "process_noise_std", "measurement_noise_std",
+      "initial_velocity_std", "singer.accel_std", "singer.accel_tau"}))
+  {
+    buildFilter();  // once per batch
     publishEvent(msg::EstimatorEvent::MODEL, now(), std::nan(""), std::nan(""));
   }
+  // Measurement source: the new values when the batch has them, otherwise the current ones.
+  bool use_tf = use_tf_tracking_;
+  std::string target_frame = tf_target_frame_;
+  for (const auto & p : params) {
+    if (p.get_name() == "use_tf_tracking") {
+      use_tf = p.as_bool();
+    } else if (p.get_name() == "default_target_frame") {
+      target_frame = p.as_string();
+    }
+  }
   setTrackingSource(use_tf, target_frame);
-
-  rcl_interfaces::msg::SetParametersResult result;
-  result.successful = true;
   return result;
 }
 

@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <functional>
+#include <stdexcept>
 
 namespace aero_pursuit
 {
@@ -35,6 +37,21 @@ uint8_t toMsgStatus(VitTracker::Status s)
   }
   return msg::TargetDetection::INACTIVE;
 }
+
+/// ParamBinding validator for a name parsed by `parse` (parseTrackerModel, parseDnnTarget):
+/// accepts it ("") or rejects it with the parser's std::invalid_argument message.
+template<typename Parse>
+std::function<std::string(const std::string &)> rejectIfUnparsable(Parse parse)
+{
+  return [parse](const std::string & value) -> std::string {
+           try {
+             parse(value);
+           } catch (const std::invalid_argument & e) {
+             return e.what();
+           }
+           return "";
+         };
+}
 }  // namespace
 
 VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
@@ -59,8 +76,13 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
   rcl_interfaces::msg::ParameterDescriptor model_desc;
   model_desc.description = "vit (ViTTrack) | nano (NanoTrack v2) | dasiamrpn (DaSiamRPN); switchable at "
     "run time (tracking restarts). Generic trackers: the target is whatever is in the initial ROI";
-  tracker_params.model = perception::parseTrackerModel(
-    declare_parameter<std::string>("tracker_model", "vit", model_desc));
+  // Runtime-changeable parameters (ParamBinding): declared here with what a change does; the
+  // on-set callback (onParameters) only runs params_.apply().
+  // tracker_model / dnn_target: a valid new value is applied on the tracker thread (pending_*).
+  tracker_params.model = perception::parseTrackerModel(params_.declare<std::string>(
+      "tracker_model", "vit",
+      [this](const std::string & v) {pending_model_ = perception::parseTrackerModel(v);},
+      model_desc, rejectIfUnparsable(perception::parseTrackerModel)));
   model_paths_[0] = resolveModelPath(declare_parameter<std::string>("vittrack_model_path", "", read_only));
   model_paths_[1] = resolveModelPath(
     declare_parameter<std::string>("nano_backbone_path", "", read_only), "nanotrackv2_nanotrack_backbone_sim.onnx");
@@ -75,30 +97,43 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
   setModelPaths(tracker_params);
   rcl_interfaces::msg::ParameterDescriptor target_desc;
   target_desc.description = "cpu | opencl | opencl_fp16 (switchable at run time: recreates the TrackerVit)";
-  tracker_params.target = perception::parseDnnTarget(
-    declare_parameter<std::string>("dnn_target", "cpu", target_desc));
-  tracker_params.score_threshold =
-    static_cast<float>(declare_parameter<double>("tracking_score_threshold", 0.35));
-  tracker_params.min_consecutive_frames =
-    static_cast<int>(declare_parameter<int>("min_consecutive_frames", 5));
+  tracker_params.target = perception::parseDnnTarget(params_.declare<std::string>(
+      "dnn_target", "cpu",
+      [this](const std::string & v) {pending_target_ = perception::parseDnnTarget(v);},
+      target_desc, rejectIfUnparsable(perception::parseDnnTarget)));
+  // At construction they go into tracker_params (the tracker does not exist yet).
+  tracker_params.score_threshold = static_cast<float>(params_.declare<double>(
+      "tracking_score_threshold", 0.35,
+      [this](double v) {tracker_->setScoreThreshold(static_cast<float>(v));}));
+  tracker_params.min_consecutive_frames = static_cast<int>(params_.declare<int>(
+      "min_consecutive_frames", 5,
+      [this](int v) {tracker_->setMinConsecutiveFrames(v);}));
 
-  depth_tolerance_ = declare_parameter<double>("sync_slop_sec", 0.05);
+  params_.bind<double>("sync_slop_sec", depth_tolerance_, 0.05);
   depth_history_size_ = static_cast<std::size_t>(
     std::max<int64_t>(1, declare_parameter<int>("depth_buffer_size", 10)));
-  depth_percentile_lower_ = declare_parameter<double>("depth_percentile_lower", 10.0);
-  depth_percentile_upper_ = declare_parameter<double>("depth_percentile_upper", 30.0);
-  depth_fallback_ = declare_parameter<bool>("depth_fallback_enabled", true);
+  params_.bind<double>("depth_percentile_lower", depth_percentile_lower_, 10.0);
+  params_.bind<double>("depth_percentile_upper", depth_percentile_upper_, 30.0);
+  params_.bind<bool>("depth_fallback_enabled", depth_fallback_, true);
   // Depth camera range (OakD-Lite StereoOV7251 in the PX4 SDF: clip 0.2–19.1 m).
   // Beyond far Gazebo returns no distance: a whole ROI "beyond" becomes a lower bound.
-  depth_min_range_ = declare_parameter<double>("depth_min_range", 0.2);
-  depth_max_range_ = declare_parameter<double>("depth_max_range", 19.1);
-  depth_beyond_fraction_ = declare_parameter<double>("depth_beyond_fraction", 0.85);
-  processing_period_ = periodFromRate(declare_parameter<double>("max_processing_rate_hz", 0.0));
-  debug_resize_ = declare_parameter<bool>("debug_image_resize", true);
-  debug_scale_ = std::clamp(declare_parameter<double>("debug_image_scale", 0.5), 0.1, 1.0);
-  debug_period_ = periodFromRate(declare_parameter<double>("debug_image_rate_hz", 0.0));
-  jpeg_quality_ = std::clamp(static_cast<int>(declare_parameter<int>("debug_jpeg_quality", 75)), 1, 100);
+  params_.bind<double>("depth_min_range", depth_min_range_, 0.2);
+  // depth_max_range is also a TrackVerifier input: a change reloads it (onParameters).
+  params_.bind<double>("depth_max_range", depth_max_range_, 19.1);
+  depth_beyond_fraction_ = params_.declare<double>("depth_beyond_fraction", 0.85,
+      [this](double v) {depth_beyond_fraction_ = std::clamp(v, 0.0, 1.0);});
+  processing_period_ = periodFromRate(params_.declare<double>("max_processing_rate_hz", 0.0,
+      [this](double v) {processing_period_ = periodFromRate(v);}));
+  params_.bind<bool>("debug_image_resize", debug_resize_, true);
+  auto set_scale = [this](double v) {debug_scale_ = std::clamp(v, 0.1, 1.0);};
+  set_scale(params_.declare<double>("debug_image_scale", 0.5, set_scale));
+  debug_period_ = periodFromRate(params_.declare<double>("debug_image_rate_hz", 0.0,
+      [this](double v) {debug_period_ = periodFromRate(v);}));
+  auto set_quality = [this](int v) {jpeg_quality_ = std::clamp(v, 1, 100);};
+  set_quality(params_.declare<int>("debug_jpeg_quality", 75, set_quality));
 
+  // verifier.*: read by loadVerifierParams (get_parameter), reloaded on the tracker thread when
+  // any of them changes (onParameters).
   {
     const perception::TrackVerifier::Params vp;
     auto desc = [](const std::string & text) {
@@ -240,58 +275,13 @@ std::string VisionTrackerNode::resolveModelPath(const std::string & path, const 
 rcl_interfaces::msg::SetParametersResult VisionTrackerNode::onParameters(
   const std::vector<rclcpp::Parameter> & params)
 {
-  rcl_interfaces::msg::SetParametersResult result;
-  result.successful = true;
+  // Validates the batch (tracker_model, dnn_target), then runs the on-change of each parameter.
+  const auto result = params_.apply(params);
+  if (!result.successful) {
+    return result;
+  }
   for (const auto & p : params) {
-    const auto & name = p.get_name();
-    if (name == "tracker_model") {
-      try {
-        pending_model_ = perception::parseTrackerModel(p.as_string());
-      } catch (const std::invalid_argument & e) {
-        rcl_interfaces::msg::SetParametersResult r;
-        r.successful = false;
-        r.reason = e.what();
-        return r;
-      }
-    } else if (name == "dnn_target") {
-      try {
-        pending_target_ = perception::parseDnnTarget(p.as_string());
-      } catch (const std::invalid_argument & e) {
-        rcl_interfaces::msg::SetParametersResult r;
-        r.successful = false;
-        r.reason = e.what();
-        return r;
-      }
-    } else if (name == "min_consecutive_frames") {
-      tracker_->setMinConsecutiveFrames(static_cast<int>(p.as_int()));
-    } else if (name == "tracking_score_threshold") {
-      tracker_->setScoreThreshold(static_cast<float>(p.as_double()));
-    } else if (name == "depth_percentile_lower") {
-      depth_percentile_lower_ = p.as_double();
-    } else if (name == "depth_percentile_upper") {
-      depth_percentile_upper_ = p.as_double();
-    } else if (name == "sync_slop_sec") {
-      depth_tolerance_ = p.as_double();
-    } else if (name == "depth_fallback_enabled") {
-      depth_fallback_ = p.as_bool();
-    } else if (name == "depth_min_range") {
-      depth_min_range_ = p.as_double();
-    } else if (name == "depth_max_range") {
-      depth_max_range_ = p.as_double();
-    } else if (name == "depth_beyond_fraction") {
-      depth_beyond_fraction_ = std::clamp(p.as_double(), 0.0, 1.0);
-    } else if (name == "max_processing_rate_hz") {
-      processing_period_ = periodFromRate(p.as_double());
-    } else if (name == "debug_image_resize") {
-      debug_resize_ = p.as_bool();
-    } else if (name == "debug_image_scale") {
-      debug_scale_ = std::clamp(p.as_double(), 0.1, 1.0);
-    } else if (name == "debug_image_rate_hz") {
-      debug_period_ = periodFromRate(p.as_double());
-    } else if (name == "debug_jpeg_quality") {
-      jpeg_quality_ = std::clamp(static_cast<int>(p.as_int()), 1, 100);
-    }
-    if (name.rfind("verifier.", 0) == 0 || name == "depth_max_range") {
+    if (p.get_name().rfind("verifier.", 0) == 0 || p.get_name() == "depth_max_range") {
       verifier_reload_ = true;
     }
   }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "aero_pursuit/common/param_binding.hpp"
 #include "aero_pursuit/estimation/constant_velocity_kf.hpp"
 #include "aero_pursuit/estimation/singer_kf.hpp"
 #include "aero_pursuit/msg/estimator_event.hpp"
@@ -145,6 +146,7 @@ private:
   rclcpp::Subscription<msg::TargetBearing>::SharedPtr sub_bearing_;
   rclcpp::Publisher<msg::TargetBearing>::SharedPtr pub_bearing_;
   rclcpp::Publisher<geometry_msgs::msg::AccelWithCovarianceStamped>::SharedPtr pub_accel_;
+  ParamBinding params_{*this};  ///< Runtime-changeable parameters (see the constructor)
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_handle_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pub_odom_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr pub_marker_;

@@ -178,7 +178,6 @@ offboard_control:
     takeoff_altitude: 5.0
     takeoff_tolerance: 0.5
     setpoint_timeout: 0.5         # [s] without external setpoints => HOLD at the current position
-    attitude_setpoint_timeout: 0.25  # [s] same for attitude setpoints (dynamic MPC)
     rate_hz: 20.0
     acceleration_feedforward: true   # false: acceleration = NaN (PX4 "no feedforward" variant)
 
