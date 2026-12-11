@@ -22,6 +22,7 @@ Reference and pursuer state go to /sine_reference (PointStamped) and <out>/<run_
 import math
 import os
 import re
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -79,7 +80,9 @@ class SineReference(Node):
             t0 = self.get_clock().now().nanoseconds * 1e-9 - s.elapsed
             self.run = (s.run_id, *cfg, t0, self.p, self.psi or 0.0)
             os.makedirs(self.out, exist_ok=True)
-            self.csv = open(os.path.join(self.out, s.run_id + '.csv'), 'w')
+            # Wall-clock prefix, like the session folders: the MPC and PD studies share run ids.
+            name = time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'
+            self.csv = open(os.path.join(self.out, name), 'w')
             self.csv.write('t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,'
                            'p_x,p_y,p_z,v_x,v_y,v_z,psi\n')
             self.get_logger().info(f'run {s.run_id}: f {cfg[0]} Hz, axis {cfg[1]}, A {cfg[2]:.4g}, '

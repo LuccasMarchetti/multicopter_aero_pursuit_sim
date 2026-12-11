@@ -18,6 +18,7 @@ The reference (virtual target in the local ENU frame) is also published on /step
 """
 import math
 import os
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -71,7 +72,9 @@ class StepReference(Node):
             variant = 'rumo' if 'rumo' in s.run_id else 'xyz'
             self.run = (s.run_id, variant, t0, self.p, self.psi or 0.0)
             os.makedirs(self.out, exist_ok=True)
-            self.csv = open(os.path.join(self.out, s.run_id + '.csv'), 'w')
+            # Wall-clock prefix, like the session folders: repeated studies share run ids.
+            name = time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'
+            self.csv = open(os.path.join(self.out, name), 'w')
             self.csv.write('t,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi\n')
             self.get_logger().info(f'run {s.run_id}: variant {variant}, p0 {self.p}, psi0 {self.psi}')
         elif not running and self.run is not None:
