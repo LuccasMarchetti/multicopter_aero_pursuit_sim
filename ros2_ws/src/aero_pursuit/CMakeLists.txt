@@ -326,6 +326,9 @@ rclcpp_components_register_node(image_downscaler_component
 # Scenario runner: Gazebo (AERO_SIM) or the ROS-topic world (world_backend:=ros, Isaac Sim).
 add_component(scenario_runner_component src/nodes/scenario_runner_node.cpp
   geometry_msgs sensor_msgs std_msgs std_srvs visualization_msgs px4_msgs tf2_ros ament_index_cpp)
+target_sources(scenario_runner_component PRIVATE
+  src/nodes/scenario_runner_staging.cpp src/nodes/scenario_runner_drones.cpp
+  src/nodes/scenario_runner_parameters.cpp src/nodes/scenario_runner_publish.cpp)
 target_link_libraries(scenario_runner_component
   ${PROJECT_NAME}_scenario ${PROJECT_NAME}_sim_world "${cpp_typesupport_target}")
 if(AERO_SIM)
