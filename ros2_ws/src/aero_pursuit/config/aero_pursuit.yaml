@@ -10,7 +10,7 @@ vision_tracker_node:
     bearing_topic: /target_bearing       # Fallback without depth (line of sight)
     detection_topic: /target_detection   # Bounding box + score per frame (dataset)
     camera_frame: camera_optical
-    vittrack_model_path: ""       # Vazio: share/aero_pursuit/models/object_tracking_vittrack_2023sep.onnx
+    vittrack_model_path: ""       # Empty: share/aero_pursuit/models/object_tracking_vittrack_2023sep.onnx
     dnn_target: cpu               # cpu | opencl | opencl_fp16 (start-up only). RX 6600/rusticl: CPU ~24 Hz, OpenCL ~14 Hz
     tracking_score_threshold: 0.35
     min_consecutive_frames: 5
@@ -80,7 +80,7 @@ pursuit_controller_node:
     max_vel: 2.0                  # Safety: |v| commanded to the PX4 is saturated here [m/s]
     max_acc_xy: 8.0               # Safety: |horizontal acceleration| sent to the PX4 [m/s²] (the MPC bounds each axis)
     min_altitude: 3.0             # Safety floor above the takeoff point [m] (0: off): the target may sink to the ground
-    coast_timeout: 0.3            # [s] estimativa recente => TRACKING
+    coast_timeout: 0.3            # [s] recent estimate => TRACKING
     lost_timeout: 1.5             # [s] after this => LOST (pursuit disabled)
     bearing_timeout: 0.5          # [s] recent bounding box => APPROACH (no depth: the MPC gets only the box)
     target_accel:                 # Estimated target acceleration (/target_3d_accel_filtered)
@@ -184,12 +184,12 @@ offboard_control:
 
 session_recorder:
   ros__parameters:
-    output_dir: ""                # Vazio: ~/aero_pursuit/datasets
+    output_dir: ""                # Empty: ~/aero_pursuit/datasets
     record_mode: session          # session (one bag per pursuit) | continuous
     storage_id: mcap
     pre_roll_sec: 2.0             # Also records the seconds before engagement
     post_roll_sec: 3.0            # Keeps recording after leaving TRACKING/APPROACH
-    extra_topics: [""]            # Ex.: ["/camera", "/depth_camera"] (pesado)
+    extra_topics: [""]            # Ex.: ["/camera", "/depth_camera"] (heavy)
 
 gazebo_tf_bridge:
   ros__parameters:

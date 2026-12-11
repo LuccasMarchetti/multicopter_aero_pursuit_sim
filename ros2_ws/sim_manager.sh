@@ -22,7 +22,7 @@
 
 set -u
 WS_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Logs e datasets ficam na raiz do repositório (vale para qualquer pasta de clone).
+# Logs and datasets live at the repository root (works for any clone folder).
 REPO_ROOT="$(dirname "$WS_PATH")"
 LOG_ROOT=${LOG_ROOT:-$REPO_ROOT/logs}
 WORLD_NAME=${WORLD_NAME:-lawn}
@@ -37,31 +37,31 @@ run_dir() {
   readlink -f "$LOG_ROOT/latest" 2>/dev/null
 }
 
-# latest -> <dir>. Se latest for um diretório comum (criado por versões antigas do
-# launch_gz_and_drones.sh), o `ln -sfn` criaria o link DENTRO dele e os .pid iriam
-# para lugares diferentes: o stop não achava o px4_stdin_holder e o `sleep` ficava órfão.
+# latest -> <dir>. If latest is a plain directory (created by old versions of
+# launch_gz_and_drones.sh), `ln -sfn` would create the link INSIDE it and the .pid files would go
+# to different places: stop did not find px4_stdin_holder and the `sleep` was left orphaned.
 link_latest() {  # link_latest <dir>
   local latest="$LOG_ROOT/latest"
   if [ -d "$latest" ] && [ ! -L "$latest" ]; then
     mv "$latest" "$LOG_ROOT/legacy_$(date -r "$latest" +%Y%m%d_%H%M%S)"
   fi
-  ln -sfn "$(basename "$1")" "$latest"   # relativo: vale no host e no contêiner
+  ln -sfn "$(basename "$1")" "$latest"   # relative: works on the host and in the container
 }
 
-group_alive() {  # group_alive <pgid>: algum processo do grupo ainda existe
+group_alive() {  # group_alive <pgid>: some process of the group still exists
   kill -0 -- "-$1" 2>/dev/null
 }
 
-is_running() {  # is_running <processo>
+is_running() {  # is_running <process>
   local pidfile
   pidfile="$(run_dir)/$1.pid"
   [ -f "$pidfile" ] && group_alive "$(cat "$pidfile")"
 }
 
-spawn() {  # spawn <processo> <comando> [stdin]
+spawn() {  # spawn <process> <command> [stdin]
   local name=$1 cmd=$2 input=${3:-/dev/null} dir
   dir=$(run_dir)
-  # setsid: grupo próprio => stop sinaliza o processo e todos os seus filhos.
+  # setsid: own process group => stop signals the process and all its children.
   setsid bash -c "$cmd" > "$dir/$name.log" 2>&1 < "$input" &
   echo $! > "$dir/$name.pid"
   echo "  $name (pid $!) -> $dir/$name.log"
@@ -89,7 +89,7 @@ cmd_start() {
   export GZ_IP=127.0.0.1
   [ "${AERO_GZ_TAILSCALE:-0}" = "1" ] && command -v tailscale &> /dev/null \
     && TS_IP=$(tailscale ip -4 2>/dev/null) && [ -n "$TS_IP" ] && export GZ_IP=$TS_IP
-  # GZ_VERBOSE=1 exportado ligava o modo debug do gz-transport (flood no gazebo_px4.log).
+  # An exported GZ_VERBOSE=1 turned on gz-transport's debug mode (flood in gazebo_px4.log).
   export SKIP_PX4_BUILD="${SKIP_PX4_BUILD:-}" GZ_SIM_VERBOSE="${GZ_SIM_VERBOSE:-${GZ_VERBOSE:-1}}"
   unset GZ_VERBOSE
   export GZ_RENDER_API="${GZ_RENDER_API:-opengl}" GZ_HEADLESS="${GZ_HEADLESS:-}"
@@ -98,7 +98,7 @@ cmd_start() {
   scenario_env "$REPO_ROOT" "$WS_PATH" || exit 1
   [ -n "${SCENARIO_PATH:-}" ] && scenario_args+=" scenario:=$SCENARIO_PATH"
 
-  # Console do PX4 por FIFO, mantido aberto por um `sleep` (sem EOF no stdin).
+  # PX4 console through a FIFO, kept open by a `sleep` (no EOF on stdin).
   mkfifo "$dir/px4.stdin"
   setsid sleep infinity > "$dir/px4.stdin" 2> /dev/null < /dev/null &
   echo $! > "$dir/px4_stdin_holder.pid"
@@ -115,8 +115,8 @@ stop_group() {  # stop_group <pidfile>
   local pid
   [ -f "$1" ] || return 0
   pid=$(cat "$1")
-  # O grupo inteiro é acompanhado: o líder (bash -c) pode sair antes dos filhos,
-  # que ficariam órfãos se só o líder fosse verificado.
+  # The whole group is tracked: the leader (bash -c) may exit before its children,
+  # which would be left orphaned if only the leader were checked.
   group_alive "$pid" || return 0
   kill -INT -- "-$pid" 2>/dev/null
   for _ in $(seq 1 20); do
@@ -136,7 +136,7 @@ cmd_stop() {
   local dir p
   dir=$(run_dir)
   [ -n "$dir" ] || { echo "No run recorded."; return 0; }
-  # Ordem inversa: o aero_pursuit fecha o rosbag antes de o Gazebo sumir.
+  # Reverse order: aero_pursuit closes the rosbag before Gazebo goes away.
   for p in aero_pursuit gazebo_px4 xrce_agent; do
     if is_running "$p"; then
       echo "Stopping $p..."

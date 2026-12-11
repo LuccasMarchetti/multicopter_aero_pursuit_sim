@@ -1,29 +1,29 @@
 #!/bin/bash
 # Gazebo + PX4 SITL (pursuer x500_gimbal_depth: camera on a pitch gimbal) + target drones (default: X4).
-# Uso: ./launch_gz_and_drones.sh [mundo]   (padrão: lawn)
-#   SKIP_PX4_BUILD=1  pula o `make px4_sitl`
-#   PX4_DIR=...       caminho do PX4-Autopilot (padrão: ~/PX4-Autopilot)
-#   GZ_RENDER_API=opengl|vulkan   backend do OGRE2 (padrão: opengl)
-#   GZ_HEADLESS=1     servidor sem GUI, sensores renderizados na GPU via EGL
-#                     (automático em sessões SSH)
-#   GZ_DRI_PRIME=1    notebooks híbridos: força a GPU dedicada (Mesa)
-#   GZ_SIM_VERBOSE=0..4   verbosidade do Gazebo (padrão: 1 = só erros; GZ_VERBOSE é aceito
-#                     por compatibilidade, mas NÃO é repassado: ver abaixo)
-#   GZ_TRANSPORT_VERBOSE=1   liga o modo debug do gz-transport (discovery, muito verboso)
-#   PX4_QUIET=1       silencia o console do PX4 (log em $LOG_DIR/px4.log)
-#   KILL_STALE=0     não encerra px4/gz sim de execuções anteriores (padrão: encerra)
-#   GZ_STOP_TIMEOUT=s espera pelo encerramento gracioso antes do SIGKILL (padrão: 5)
+# Usage: ./launch_gz_and_drones.sh [world]   (default: lawn)
+#   SKIP_PX4_BUILD=1  skips `make px4_sitl`
+#   PX4_DIR=...       path of PX4-Autopilot (default: ~/PX4-Autopilot)
+#   GZ_RENDER_API=opengl|vulkan   OGRE2 backend (default: opengl)
+#   GZ_HEADLESS=1     server without GUI, sensors rendered on the GPU through EGL
+#                     (automatic in SSH sessions)
+#   GZ_DRI_PRIME=1    hybrid laptops: forces the dedicated GPU (Mesa)
+#   GZ_SIM_VERBOSE=0..4   Gazebo verbosity (default: 1 = errors only; GZ_VERBOSE is accepted
+#                     for compatibility, but is NOT passed on: see below)
+#   GZ_TRANSPORT_VERBOSE=1   turns on gz-transport's debug mode (discovery, very verbose)
+#   PX4_QUIET=1       silences the PX4 console (log in $LOG_DIR/px4.log)
+#   KILL_STALE=0     does not kill px4/gz sim from previous runs (default: kills them)
+#   GZ_STOP_TIMEOUT=s wait for the graceful shutdown before SIGKILL (default: 5)
 #   AERO_BASE_DRONES="X4:x4:5:-2:1 ..."  target drones of the base world (default: only the X4).
-#   AERO_SCENERY=none|forest_edge    cenografia (config/scenery/<nome>.json; também no Isaac Sim).
-#   AERO_REPLAY=1    mundo sem gravidade para o replay de sessão (GCS: poses gravadas teleportadas).
+#   AERO_SCENERY=none|forest_edge    scenery (config/scenery/<name>.json; also in Isaac Sim).
+#   AERO_REPLAY=1    world without gravity for the session replay (GCS: recorded poses teleported).
 #
-# Saída: o log completo do Gazebo e do spawn vai para $LOG_DIR/gazebo.log; no terminal
-# aparecem só as linhas de erro do Gazebo e o console do PX4.
+# Output: the full Gazebo and spawn log goes to $LOG_DIR/gazebo.log; the terminal
+# shows only Gazebo's error lines and the PX4 console.
 #
-# O ros_gz_bridge e as TFs da câmera são iniciados pelo aero_pursuit_sim.launch.xml.
-# As TFs dos modelos vêm do PosePublisher anexado por gz_pose_tf.sh (padrão) ou do
-# nó gazebo_tf_bridge (tf_source:=node); os nomes de modelo abaixo devem coincidir
-# com config/gz_bridge_<mundo>_tf.yaml e `gazebo_tf_bridge.models`.
+# ros_gz_bridge and the camera TFs are started by aero_pursuit_sim.launch.xml.
+# The model TFs come from the PosePublisher attached by gz_pose_tf.sh (default) or from the
+# gazebo_tf_bridge node (tf_source:=node); the model names below must match
+# config/gz_bridge_<world>_tf.yaml and `gazebo_tf_bridge.models`.
 
 WORLD_NAME=${1:-"lawn"}
 PX4_DIR=${PX4_DIR:-$HOME/PX4-Autopilot}
@@ -64,9 +64,9 @@ if [ ! -f "$WS_DIR/src/aero_pursuit/config/gz_bridge_$WORLD_NAME.yaml" ]; then
   echo "Warning: no config/gz_bridge_$WORLD_NAME.yaml in aero_pursuit (the bridge will not start)." >&2
 fi
 
-# --- Encerramento ----------------------------------------------------------------
-# Lista todos os descendentes de <pid> (gz sim e seus forks, PX4, gz_pose_tf.sh e os
-# subshells dele, `gz service`...), exceto o próprio subshell que faz a consulta.
+# --- Shutdown -------------------------------------------------------------------
+# Lists all descendants of <pid> (gz sim and its forks, PX4, gz_pose_tf.sh and its
+# subshells, `gz service`...), except the subshell that runs the query itself.
 descendants() {
   ps -e -o pid= -o ppid= | awk -v root="$1" -v self="$BASHPID" '
     { parent[$1] = $2 }
@@ -83,14 +83,14 @@ descendants() {
     }'
 }
 
-alive() {  # alive <pid...>: imprime os que ainda existem
+alive() {  # alive <pid...>: prints those that still exist
   local p
   for p in "$@"; do kill -0 "$p" 2>/dev/null && echo "$p"; done
 }
 
-# SIGTERM -> espera GZ_STOP_TIMEOUT -> SIGKILL. O servidor do Gazebo pode travar no
-# próprio encerramento (SIGTERM/SIGINT ficam bloqueados na thread principal e o
-# processo nunca sai), por isso o SIGKILL é obrigatório e não pode ser interrompido.
+# SIGTERM -> wait GZ_STOP_TIMEOUT -> SIGKILL. The Gazebo server can hang in its
+# own shutdown (SIGTERM/SIGINT stay blocked in the main thread and the
+# process never exits), so the SIGKILL is mandatory and cannot be interrupted.
 terminate() {  # terminate <pid...>
   [ $# -eq 0 ] && return 0
   kill -TERM "$@" 2>/dev/null
@@ -105,13 +105,13 @@ terminate() {  # terminate <pid...>
 }
 
 cleanup() {
-  # Ctrl+C repetido, SIGTERM ou o fechamento do tmux (SIGHUP) durante a limpeza não
-  # podem abortá-la: era isso que deixava o gz sim órfão.
+  # Repeated Ctrl+C, SIGTERM or closing tmux (SIGHUP) during cleanup must not
+  # abort it: that is what left gz sim orphaned.
   trap '' INT TERM HUP
   trap - EXIT
   echo "Stopping Gazebo/PX4..." >&2
   local px4_pids=() pids p
-  # PX4 primeiro, com SIGINT (encerramento limpo dos módulos e do log).
+  # PX4 first, with SIGINT (clean shutdown of the modules and the log).
   for p in $(descendants $$); do
     [ "$(cat "/proc/$p/comm" 2>/dev/null)" = px4 ] && px4_pids+=("$p")
   done
@@ -124,7 +124,7 @@ cleanup() {
   fi
   mapfile -t pids < <(descendants $$)
   terminate "${pids[@]}"
-  # Netos que já tinham sido reparentados no meio do caminho.
+  # Grandchildren that had already been reparented along the way.
   mapfile -t pids < <(descendants $$)
   [ ${#pids[@]} -gt 0 ] && kill -KILL "${pids[@]}" 2>/dev/null
   wait 2>/dev/null
@@ -135,9 +135,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# Restos de uma execução anterior (ex.: terminal fechado com SIGKILL) quebram a nova:
-# o PX4 se conecta ao primeiro mundo que achar no gz-transport e recusa subir se outra
-# instância segura o lock. Encerra-os antes de começar.
+# Leftovers of a previous run (e.g. terminal closed with SIGKILL) break the new one:
+# PX4 connects to the first world it finds on gz-transport and refuses to start if another
+# instance holds the lock. Kill them before starting.
 STALE=()
 [ "${KILL_STALE:-1}" = "1" ] && mapfile -t STALE < <({ pgrep -x px4; pgrep -f '^(ruby[^ ]* [^ ]*/)?gz sim'; } | sort -u)
 if [ ${#STALE[@]} -gt 0 ]; then
@@ -151,7 +151,7 @@ if [ -z "$SKIP_PX4_BUILD" ]; then
   make px4_sitl || exit 1
 fi
 
-# Plugins e recursos do Gazebo do PX4
+# PX4's Gazebo plugins and resources
 source "$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh"
 export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_DIR/Tools/simulation/gz/models
 
@@ -170,21 +170,21 @@ if [ "${AERO_GZ_TAILSCALE:-0}" = "1" ] && command -v tailscale &> /dev/null \
 fi
 export GZ_PARTITION="${AERO_GZ_PARTITION:-$(hostname)}"
 
-# --- Verbosidade ---------------------------------------------------------------
-# A variável de ambiente GZ_VERBOSE=1 NÃO é a verbosidade do Gazebo: o gz-transport a
-# lê e entra em modo debug, imprimindo cada anúncio/conexão de tópico e serviço
-# ("Advertise options", "Process UUID", "Connection callback"...) em TODOS os
-# processos gz (gz sim, gz service, gz_bridge do PX4). Era a origem do flood.
+# --- Verbosity ------------------------------------------------------------------
+# The GZ_VERBOSE=1 environment variable is NOT Gazebo's verbosity: gz-transport
+# reads it and enters debug mode, printing every topic and service advertisement/connection
+# ("Advertise options", "Process UUID", "Connection callback"...) in ALL
+# gz processes (gz sim, gz service, PX4's gz_bridge). It was the source of the flood.
 GZ_SIM_VERBOSE=${GZ_SIM_VERBOSE:-${GZ_VERBOSE:-1}}
 unset GZ_VERBOSE
 if [ "${GZ_TRANSPORT_VERBOSE:-0}" = "1" ]; then
   export GZ_VERBOSE=1
 fi
 
-# --- Renderização na GPU -------------------------------------------------------
-# Os sensores (câmera RGB e profundidade) são renderizados pelo sistema Sensors
-# com OGRE2 (server.config do PX4). O OGRE2 usa a GPU desde que o driver OpenGL /
-# Vulkan seja de hardware; com llvmpipe (software) tudo roda na CPU.
+# --- GPU rendering --------------------------------------------------------------
+# The sensors (RGB and depth cameras) are rendered by the Sensors system
+# with OGRE2 (PX4's server.config). OGRE2 uses the GPU as long as the OpenGL /
+# Vulkan driver is a hardware one; with llvmpipe (software) everything runs on the CPU.
 GZ_RENDER_API=${GZ_RENDER_API:-opengl}
 LOG_DIR=${LOG_DIR:-$(dirname "$WS_DIR")/logs/latest}
 mkdir -p "$LOG_DIR"
@@ -203,8 +203,8 @@ if command -v glxinfo &> /dev/null && [ -n "$DISPLAY" ]; then
     echo "Warning: software renderer; the cameras will render on the CPU." >&2
   fi
 fi
-# O RenderSystem_Vulkan do gz_ogre_next_vendor (Jazzy) pode vir com símbolos do
-# glslang não resolvidos; nesse caso o Gazebo aborta, então volta ao OpenGL.
+# gz_ogre_next_vendor's RenderSystem_Vulkan (Jazzy) may ship with unresolved glslang
+# symbols; in that case Gazebo aborts, so it falls back to OpenGL.
 if [ "$GZ_RENDER_API" = "vulkan" ]; then
   VK_PLUGIN=$(find /opt/ros/*/opt/gz_ogre_next_vendor /usr/lib -name "RenderSystem_Vulkan.so*" 2>/dev/null | head -n1)
   if [ -z "$VK_PLUGIN" ] || ldd -r "$VK_PLUGIN" 2>&1 | grep -q "undefined symbol"; then
@@ -217,7 +217,7 @@ if [ "$GZ_RENDER_API" = "vulkan" ]; then
   GZ_ARGS+=(--render-engine-api-backend vulkan)
 fi
 
-# Log completo em $GZ_LOG; no terminal, só erros (sem os códigos de cor) e falhas.
+# Full log in $GZ_LOG; in the terminal, only errors (without the color codes) and failures.
 show_errors() {
   tee -a "$GZ_LOG" | sed -u 's/\x1b\[[0-9;]*m//g' | \
     grep --line-buffered -E '\[Err\]|\[Error\]|Error |[Ee]rror:|Segmentation|Aborted|terminate called' | \
@@ -233,7 +233,7 @@ else
 fi
 GZ_PID=$!
 
-# Aguarda o serviço de criação de entidades antes de inserir os modelos.
+# Waits for the entity creation service before inserting the models.
 ready=
 for _ in $(seq 1 120); do
   if ! kill -0 "$GZ_PID" 2>/dev/null; then
@@ -249,7 +249,7 @@ if [ -z "$ready" ]; then
 fi
 
 MODELS_DIR="$WS_DIR/src/aero_pursuit/gz_models"
-spawn() {  # spawn <pasta do modelo> <nome> <x> <y> <z>
+spawn() {  # spawn <model folder> <name> <x> <y> <z>
   if gz service -s "/world/$WORLD_NAME/create" \
       --reqtype gz.msgs.EntityFactory \
       --reptype gz.msgs.Boolean \
@@ -271,10 +271,10 @@ for entry in $AERO_BASE_DRONES; do
   BASE_NAMES+=("$b_name")
 done
 
-# Os controladores de velocidade dos alvos (MulticopterVelocityControl) começam
-# desligados: sem o enable, o Twist do joystick/política do evasor é ignorado. Repete
-# algumas vezes porque a primeira mensagem pode chegar antes da descoberta do gz-transport.
-# Ligar/desligar em execução: /<ns>/enable (std_msgs/Bool) pelo bridge ou pela GCS.
+# The targets' velocity controllers (MulticopterVelocityControl) start
+# disabled: without the enable, the Twist from the joystick/evader policy is ignored. Repeated
+# a few times because the first message may arrive before gz-transport discovery.
+# Toggling at run time: /<ns>/enable (std_msgs/Bool) through the bridge or the GCS.
 (for _ in 1 2 3; do
   for ns in "${BASE_NAMES[@]}"; do
     gz topic -t "/$ns/enable" -m gz.msgs.Boolean -p "data: true" >> "$GZ_LOG" 2>&1
@@ -282,14 +282,14 @@ done
   sleep 1
 done) &
 
-# TFs nativas: PosePublisher em cada modelo (o x500_depth_0 surge com o PX4).
+# Native TFs: PosePublisher on each model (x500_depth_0 appears with PX4).
 "$WS_DIR/gz_pose_tf.sh" "$WORLD_NAME" x500_depth_0 "${BASE_NAMES[@]}" > "$LOG_DIR/gz_pose_tf.log" 2>&1 &
 
-# PX4 SITL com câmera de profundidade (detecta o mundo já em execução).
-# Roda em segundo plano + `wait`: o `wait` é interrompido pelos sinais tratados, então
-# o cleanup começa na hora (com o PX4 em primeiro plano, o bash só tratava o SIGTERM
-# depois que o PX4 saísse). `0<&0` mantém o stdin (terminal ou FIFO do sim_manager)
-# no `cat`, que repassa os comandos digitados ao console do PX4.
+# PX4 SITL with depth camera (detects the world already running).
+# Runs in the background + `wait`: `wait` is interrupted by the trapped signals, so
+# cleanup starts right away (with PX4 in the foreground, bash only handled SIGTERM
+# after PX4 exited). `0<&0` keeps stdin (terminal or sim_manager's FIFO)
+# on `cat`, which forwards the typed commands to the PX4 console.
 export PX4_SYS_AUTOSTART=4002 PX4_SIM_MODEL=gz_x500_depth PX4_GZ_WORLD=$WORLD_NAME
 # Pursuer: x500_gimbal_depth (camera on a pitch gimbal; a "fixed" camera is the gimbal held still,
 # gimbal_node). Inserted here under the x500_depth name (same frames, topics and bridge), and the

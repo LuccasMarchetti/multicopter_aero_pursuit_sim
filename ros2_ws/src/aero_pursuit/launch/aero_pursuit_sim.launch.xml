@@ -11,11 +11,11 @@
   <!-- Session replay (GCS): world_replay teleports the models to the poses of a recorded bag;
        used with pursuer_host:=remote (no pursuer nodes) and record:=false. The scenario status
        shown is the recorded one, so the live scenario_runner publishes on /scenario/status_live. -->
-  <arg name="replay" default="false" description="true: world_replay (sessão gravada reconstruída no simulador)"/>
+  <arg name="replay" default="false" description="true: world_replay (recorded session rebuilt in the simulator)"/>
   <arg name="remote_image_scale" default="$(env AERO_REMOTE_IMAGE_SCALE 1.0)" description="Scale of the images (RGB and depth) sent to the remote pursuer; 1.0 = full resolution"/>
-  <arg name="remote_jpeg_quality" default="$(env AERO_REMOTE_JPEG_QUALITY 80)" description="Qualidade JPEG da RGB remota (0 = crua)"/>
+  <arg name="remote_jpeg_quality" default="$(env AERO_REMOTE_JPEG_QUALITY 80)" description="JPEG quality of the remote RGB (0 = raw)"/>
   <let name="local_pursuer" value="$(eval &quot;'$(var pursuer_host)' != 'remote'&quot;)"/>
-  <arg name="dnn_target" default="cpu" description="cpu | opencl | opencl_fp16 (OpenCL do Mesa/rusticl é mais lento que a CPU)"/>
+  <arg name="dnn_target" default="cpu" description="cpu | opencl | opencl_fp16 (Mesa/rusticl OpenCL is slower than the CPU)"/>
   <arg name="params_file" default="$(find-pkg-share aero_pursuit)/config/aero_pursuit.yaml"/>
   <arg name="bridge_config" default="$(find-pkg-share aero_pursuit)/config/gz_bridge_$(var world_name).yaml"/>
   <arg name="vittrack_model_path"
@@ -27,15 +27,15 @@
   <arg name="record" default="true"/>
   <arg name="record_mode" default="session" description="session | continuous"/>
   <arg name="dataset_dir" default="$(env HOME)/aero_pursuit/datasets"/>
-  <arg name="joystick" default="true" description="Driver do joystick para teleoperar o alvo"/>
+  <arg name="joystick" default="true" description="Joystick driver to teleoperate the target"/>
   <arg name="joy_driver" default="game_controller_node"
-       description="game_controller_node (layout SDL: 0 LX, 1 LY, 2 RX, 3 RY) | joy_node (layout cru do dispositivo)"/>
+       description="game_controller_node (SDL layout: 0 LX, 1 LY, 2 RX, 3 RY) | joy_node (raw device layout)"/>
   <!-- Logs: warn silences routine INFO messages (bridge, nodes, joy) -->
-  <arg name="gcs_stream" default="true" description="Streamer de vídeo para a GCS (aero_pursuit_gcs); ocioso sem visualizador"/>
-  <arg name="spectator" default="true" description="Câmera livre do Gazebo na GCS (vista Gazebo); só renderiza com a vista aberta"/>
+  <arg name="gcs_stream" default="true" description="Video streamer for the GCS (aero_pursuit_gcs); idle without a viewer"/>
+  <arg name="spectator" default="true" description="Gazebo free camera in the GCS (Gazebo view); renders only with the view open"/>
   <!-- Scenarios (scenarios/*.yaml): scenario_runner is always available; with `scenario`, it loads and starts by itself -->
-  <arg name="scenario" default="" description="Arquivo de cenário a executar na partida (relativo a scenario_dir)"/>
-  <arg name="scenario_variant" default="" description="Rótulo da execução (estudos)"/>
+  <arg name="scenario" default="" description="Scenario file to run at start-up (relative to scenario_dir)"/>
+  <arg name="scenario_variant" default="" description="Run label (studies)"/>
   <arg name="scenario_dir" default="$(env HOME)/aero_pursuit/scenarios"/>
   <arg name="log_level" default="warn" description="debug | info | warn | error"/>
   <arg name="output" default="screen" description="screen | log (only files in ~/.ros/log)"/>
@@ -45,7 +45,7 @@
   <arg name="gdb_port" default="3000"/>
   <arg name="container_prefix"
        default="$(eval &quot;'gdbserver localhost:$(var gdb_port)' if '$(var debug)' == 'true' else ''&quot;)"
-       description="Prefixo do processo do container (ex.: 'valgrind', 'gdb -ex run --args')"/>
+       description="Container process prefix (e.g. 'valgrind', 'gdb -ex run --args')"/>
 
   <!-- Camera TFs: base -> gimbal_mount (static pivot); gimbal_node publishes gimbal_mount -> camera_link
        from the measured pitch (a "fixed" camera is the gimbal held at pitch_deg). -->

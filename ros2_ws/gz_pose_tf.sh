@@ -1,15 +1,15 @@
 #!/bin/bash
-# Anexa o sistema gz::sim::systems::PosePublisher aos modelos em execução, para que
-# o ros_gz_bridge publique as TFs `<mundo> -> <modelo>` diretamente no /tf
-# (config/gz_bridge_<mundo>_tf.yaml), sem o nó gazebo_tf_bridge.
+# Attaches the gz::sim::systems::PosePublisher system to the running models, so that
+# ros_gz_bridge publishes the `<world> -> <model>` TFs directly on /tf
+# (config/gz_bridge_<world>_tf.yaml), without the gazebo_tf_bridge node.
 #
-# Uso: ./gz_pose_tf.sh [mundo] [modelo ...]
-#   ./gz_pose_tf.sh lawn                       # modelos padrão (GZ_TF_MODELS)
+# Usage: ./gz_pose_tf.sh [world] [model ...]
+#   ./gz_pose_tf.sh lawn                       # default models (GZ_TF_MODELS)
 #   ./gz_pose_tf.sh lawn x500_depth_0 X4
-# Variáveis: GZ_TF_MODELS, GZ_TF_RATE (Hz, padrão 50), GZ_TF_TIMEOUT (s, padrão 180).
+# Variables: GZ_TF_MODELS, GZ_TF_RATE (Hz, default 50), GZ_TF_TIMEOUT (s, default 180).
 #
-# Espera cada modelo existir (o x500_depth_0 só aparece quando o PX4 sobe) e é
-# idempotente: se o tópico de pose do modelo já existe, não anexa de novo.
+# Waits for each model to exist (x500_depth_0 only appears once PX4 is up) and is
+# idempotent: if the model's pose topic already exists, it does not attach again.
 
 WORLD=${1:-lawn}
 shift
@@ -33,10 +33,10 @@ model_id() {
   gz model -m "$1" 2>/dev/null | grep -oP 'Model: \[\K[0-9]+' | head -n1
 }
 
-attach() {  # attach <modelo>
+attach() {  # attach <model>
   local model=$1 id deadline=$((SECONDS + TIMEOUT))
-  # `gz topic -l` também lista tópicos que só têm assinantes (ex.: o gz_tf_bridge,
-  # se o launch subir antes); por isso confere se há publisher de fato.
+  # `gz topic -l` also lists topics that only have subscribers (e.g. gz_tf_bridge,
+  # if the launch comes up first); so it checks that there really is a publisher.
   if gz topic -i -t "/world/$WORLD/model/$model/pose" 2>/dev/null | grep -q '^Publishers'; then
     echo "[gz_pose_tf] $model: already publishes its pose."
     return 0
