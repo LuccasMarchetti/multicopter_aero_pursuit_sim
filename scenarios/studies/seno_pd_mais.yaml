@@ -1,0 +1,49 @@
+# Frequências extras entre as da matriz (0.15 a 5 Hz), só A1 e A2: A3 e A4 saturam todas acima de 0.1 Hz.
+# Referência senoidal para modelar a dinâmica do perseguidor (PD): um eixo por execução (x, y, z ou
+# rumo), 8 frequências (0.05, 0.1, 0.2, 0.5, 1, 2, 10 e 20 Hz; cenários seno/f*.yaml) e 4 amplitudes.
+# Sem malha de visão: a referência vem de um alvo virtual publicado por virtual_target.py direto em
+# /target_3d_state_filtered. Precisa dele rodando junto (no contêiner da GCS):
+#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
+# Pesos e ganhos iguais aos de degraus_pid.yaml. 10 e 20 Hz ficam acima do Nyquist do controlador (20 Hz) e as
+# amplitudes grandes saturam a aceleração: estão na matriz de propósito.
+name: seno_pd_mais
+repetitions: 1
+scenarios:
+  - seno/f0_15.yaml
+  - seno/f0_3.yaml
+  - seno/f0_4.yaml
+  - seno/f0_6.yaml
+  - seno/f0_7.yaml
+  - seno/f0_8.yaml
+  - seno/f1_5.yaml
+  - seno/f3.yaml
+  - seno/f5.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: pid
+      max_vel: 12.0
+      pid.params.design: 1.0
+      pid.params.wn_xy: 2.0
+      pid.params.zeta_xy: 0.7
+      pid.params.alpha_xy: 0.0
+      pid.params.wn_z: 2.0
+      pid.params.zeta_z: 0.7
+      pid.params.alpha_z: 0.0
+      pid.params.ref_horizontal: 1.0
+      pid.params.a_max_xy: 8.0
+      pid.params.a_max_z: 4.0
+      pid.params.k_psi: 2.0
+      pid.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+axes:
+  eixo:
+    - {name: x, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: y, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: z, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: rumo, parameters: {/pursuit_controller_node: {pid.params.yaw_mode: 3.0, target_distance: 7.0}}}
+  amplitude:   # x, y, z: 0.1, 1, 10, 20 m; rumo: 1, 10, 80, 180 graus (virtual_target.py)
+    - {name: A1}
+    - {name: A2}
