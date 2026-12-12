@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs studies on N copies of the Gazebo simulation at the same time ("lanes"), to finish sooner.
+"""Runs studies on N copies of the simulation at the same time ("lanes"), to finish sooner.
 
-    tools/lanes.py scenarios/studies/seno.yaml [b.yaml ...] --lanes 4 [--repetitions 1] [--tag gazebo]
+    tools/lanes.py scenarios/studies/seno.yaml [b.yaml ...] --lanes 4 [--repetitions 1] [--sim gazebo|isaac]
 
 Each lane is a container of the aero-pursuit image with everything inside it (Gazebo, PX4, the
 XRCE agent, the pursuit nodes and run_study.py), the same code and install as the GCS container
@@ -16,13 +16,22 @@ Progress: <repo>/datasets/study_progress.json (all lanes, read by `aero study st
 study_progress_laneK.json; log of lane K: `docker logs -f aero-lane-K` or logs/lanes/K/.
 Stop: Ctrl+C here, or `docker rm -f $(docker ps -q --filter name=aero-lane-)`.
 
+Isaac (--sim isaac): only for studies without vision (virtual target: seno*, degraus*). Lane K is
+an Isaac world on the host WITHOUT cameras and without target drones (isaac/run_world.sh --camera none,
+PX4 instance K+1: MAVLink 4561+K, XRCE agent UDP 8889+K, ROS domain 100+K) plus a container of the
+GCS image on the host network (shared memory with the world) with the ROS side of isaac_world.launch.xml
+and `run_study.py --external-sim --shard K/N`. Without rendering a world runs up to RTF ~1.24 alone:
+its limit is the physics/PX4 loop, so N worlds give ~N times the speed while the CPU lasts.
+
 How many lanes: each one is a full Gazebo with the depth camera plus a PX4; on this machine
 (16 cores, 2 GPUs) 4 lanes keep the real-time factor at ~0.98 (README, "Simulações em paralelo").
 """
 import argparse
 import csv
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -49,10 +58,68 @@ def gcs_config() -> dict:
     return json.loads(out.stdout)[0]
 
 
+ISAAC_RUN = 'isaac/run_world.sh'
+ISAAC_WORLD_ARGS = ['--camera', 'none', '--depth', 'none', '--render-every', '1000000',
+                    '--base-drones', '--spare-targets', '--single-gpu']
+# Lane K in the container (Isaac): ROS side of the world, wait for the PX4 topics, then the study.
+ISAAC_LANE = r"""
+export FASTRTPS_DEFAULT_PROFILES_FILE=$AERO_REPO/isaac/fastdds_shm.xml
+unset ROS_AUTOMATIC_DISCOVERY_RANGE ROS_LOCALHOST_ONLY
+mkdir -p "$LOG_ROOT"
+ros2 launch $AERO_REPO/ros2_ws/src/aero_pursuit/launch/isaac_world.launch.xml xrce_port:=$XRCE_PORT \
+    spectator:=false gcs_stream:=false > "$LOG_ROOT/ros.log" 2>&1 &
+L=$!
+for i in $(seq 1 60); do
+  ros2 topic list 2>/dev/null | grep -q /fmu/out/vehicle_status && break; sleep 2
+done
+python3 $AERO_REPO/ros2_ws/run_study.py "$@"; code=$?
+kill -INT $L; sleep 5      # the launch does not always exit on SIGINT: the container's end stops the rest
+exit $code
+"""
+
+
+def isaac_world(k: int) -> subprocess.Popen:
+    """Isaac world of lane k on the host (own process group, stopped by stop_isaac)."""
+    log = REPO / 'logs' / 'lanes' / f'isaac{k}'
+    log.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, AERO_ISAAC_LANE=str(k), ROS_DOMAIN_ID=str(DOMAIN0 + k), AERO_ISAAC_MEM_MAX='16G')
+    return subprocess.Popen(['bash', str(REPO / ISAAC_RUN), *ISAAC_WORLD_ARGS, '--vehicle-id', str(k + 1)],
+                            env=env, stdout=open(log / 'world.log', 'w'), stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def wait_world(k: int, timeout: float = 300.0) -> bool:
+    """True once lane k's world simulates (its first real-time-factor report)."""
+    log = REPO / 'logs' / 'lanes' / f'isaac{k}' / 'world.log'
+    end = time.time() + timeout
+    while time.time() < end:
+        if 'RTF=' in log.read_text(errors='replace'):
+            return True
+        time.sleep(3)
+    return False
+
+
+def stop_isaac(worlds: list):
+    for w in worlds:
+        try:
+            os.killpg(w.pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass
+    time.sleep(10)
+    for k, w in enumerate(worlds):
+        try:
+            os.killpg(w.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        # Pegasus leaves its PX4 running when Isaac dies: the host's instance k+1 only.
+        subprocess.run(['pkill', '-f', f'PX4-Autopilot/build/px4_sitl_default/bin/[p]x4 .* -i {k + 1} '])
+
+
 def lane_command(cfg: dict, k: int, n: int, studies: list, args) -> list:
     """docker run for lane k: the GCS container's image, mounts, devices and GPU environment."""
-    cmd = ['docker', 'run', '-d', '--name', f'aero-lane-{k}', '--init', '--ipc', 'private',
-           '--network', 'bridge']
+    isaac = args.sim == 'isaac'
+    cmd = ['docker', 'run', '-d', '--name', f'aero-lane-{k}', '--init',
+           '--ipc', 'host' if isaac else 'private', '--network', 'host' if isaac else 'bridge']
     for m in cfg['Mounts']:
         if m['Destination'] in SKIP_MOUNTS:
             continue
@@ -69,12 +136,14 @@ def lane_command(cfg: dict, k: int, n: int, studies: list, args) -> list:
     cmd += ['-e', f'ROS_DOMAIN_ID={DOMAIN0 + k}', '-e', 'GZ_HEADLESS=1',
             '-e', f'LOG_ROOT={IN_REPO}/logs/lanes/{k}',
             '-e', f'AERO_PROGRESS={IN_REPO}/datasets/study_progress_lane{k}.json',
-            cfg['Config']['Image'], 'study',
-            *[f'{IN_REPO}/{Path(s).resolve().relative_to(REPO)}' for s in studies],
-            '--shard', f'{k}/{n}', '--tag', f'{args.tag}-lane{k}']
+            '-e', f'AERO_REPO={IN_REPO}', '-e', f'XRCE_PORT={8889 + k}', cfg['Config']['Image']]
+    study = [*[f'{IN_REPO}/{Path(s).resolve().relative_to(REPO)}' for s in studies],
+             '--shard', f'{k}/{n}', '--tag', f'{args.tag}-lane{k}']
     if args.repetitions:
-        cmd += ['--repetitions', str(args.repetitions)]
-    return cmd
+        study += ['--repetitions', str(args.repetitions)]
+    if isaac:
+        return cmd + ['bash', '-c', ISAAC_LANE, 'lane', *study, '--external-sim']
+    return cmd + ['study', *study]
 
 
 def progress_total(n: int, tag: str):
@@ -132,16 +201,29 @@ def main():
     ap.add_argument('study', nargs='+')
     ap.add_argument('--lanes', type=int, default=3)
     ap.add_argument('--repetitions', type=int)
-    ap.add_argument('--tag', default='gazebo')
+    ap.add_argument('--sim', choices=['gazebo', 'isaac'], default='gazebo')
+    ap.add_argument('--tag', help='label of the batch (default: the simulator)')
     args = ap.parse_args()
+    args.tag = args.tag or args.sim
     cfg = gcs_config()
     since = time.time()
+    worlds = []
+    if args.sim == 'isaac':
+        # All the worlds first, one at a time: Kit's start takes ~30 s alone and minutes when several
+        # start together, and a world that starts slows the running ones (no run in the meantime).
+        for k in range(args.lanes):
+            worlds.append(isaac_world(k))
+            if not wait_world(k):
+                stop_isaac(worlds)
+                sys.exit(f'lane {k}: the Isaac world did not start (logs/lanes/isaac{k}/world.log)')
+            print(f'lane {k}: Isaac world simulating (logs/lanes/isaac{k}/world.log)', flush=True)
     for k in range(args.lanes):
         subprocess.run(['docker', 'rm', '-f', f'aero-lane-{k}'], capture_output=True)
         (REPO / 'datasets' / f'study_progress_lane{k}.json').unlink(missing_ok=True)
         subprocess.run(lane_command(cfg, k, args.lanes, args.study, args), check=True, capture_output=True)
-        print(f'lane {k}: started (docker logs -f aero-lane-{k})')
-        time.sleep(20)   # staggered starts: PX4 builds its parameters and Gazebo loads the models
+        print(f'lane {k}: started (docker logs -f aero-lane-{k})', flush=True)
+        if args.sim == 'gazebo':
+            time.sleep(20)   # staggered starts: PX4 builds its parameters and Gazebo loads the models
     try:
         while True:
             running = subprocess.run(['docker', 'ps', '-q', '--filter', 'name=aero-lane-'],
@@ -156,6 +238,8 @@ def main():
         subprocess.run(['docker', 'stop', '-t', '30', *[f'aero-lane-{k}' for k in range(args.lanes)]],
                        capture_output=True)
     print()
+    if worlds:
+        stop_isaac(worlds)
     for k in range(args.lanes):
         code = subprocess.run(['docker', 'inspect', '-f', '{{.State.ExitCode}}', f'aero-lane-{k}'],
                               capture_output=True, text=True).stdout.strip()

@@ -58,6 +58,9 @@ parser.add_argument("--base-drones", nargs="*", default=BASE_DRONES,
                     help="drones present from the start, enabled: name:model:x:y:z")
 parser.add_argument("--spare-targets", nargs="*", default=["x4", "x3", "x5", "tiltrotor"],
                     help="target models created hidden at startup for spawns while playing (DynamicDrone.park)")
+parser.add_argument("--vehicle-id", type=int, default=0,
+                    help="PX4 instance of the pursuer (parallel worlds, tools/lanes.py --sim isaac): MAVLink "
+                         "4560+id, XRCE agent UDP 8888+id, topics without the px4_<id> namespace")
 parser.add_argument("--max-time", type=float, default=0.0, help="quit after this simulated time [s] (0 = never)")
 parser.add_argument("--cprofile", type=int, default=0, metavar="N",
                     help="cProfile of N physics steps from t=20 s (top 40 in world.log)")
@@ -625,6 +628,9 @@ class AeroWorld:
     def _spawn_pursuer(self):
         for k, v in X500_PX4_PARAMS.items():
             os.environ[f"PX4_PARAM_{k}"] = str(v)   # inherited by the PX4 process Pegasus launches
+        os.environ["PX4_UXRCE_DDS_PORT"] = str(8888 + args.vehicle_id)
+        os.environ["PX4_UXRCE_DDS_NS"] = ""          # same /fmu/... topics for every instance
+        os.environ["PX4_PARAM_MAV_SYS_ID"] = "1"      # offboard_control's target_system (rcS: instance + 1)
         cfg = MultirotorConfig()
         cfg.thrust_curve = QuadraticThrustCurve({
             "num_rotors": 4,
@@ -636,7 +642,7 @@ class AeroWorld:
         })
         cfg.drag = LinearDrag(list(X500_LINEAR_DRAG))
         cfg.backends = [PX4MavlinkBackend(PX4MavlinkBackendConfig({
-            "vehicle_id": 0,
+            "vehicle_id": args.vehicle_id,
             "px4_autolaunch": True,
             "px4_dir": self.pg.px4_path,
             "px4_vehicle_model": self.pg.px4_default_airframe,
@@ -645,7 +651,7 @@ class AeroWorld:
             "input_scaling": [X500_ESC_MAX - X500_ESC_MIN] * 4,
             "zero_position_armed": [X500_ESC_MIN] * 4,
         }))]
-        vehicle = Multirotor(f"/World/{args.pursuer}", ROBOTS["Iris"], 0, list(args.spawn),
+        vehicle = Multirotor(f"/World/{args.pursuer}", ROBOTS["Iris"], args.vehicle_id, list(args.spawn),
                              Rotation.from_euler("XYZ", [0, 0, 0]).as_quat(), config=cfg)
         body = self.stage.GetPrimAtPath(f"/World/{args.pursuer}/body")
         mass = UsdPhysics.MassAPI.Apply(body)

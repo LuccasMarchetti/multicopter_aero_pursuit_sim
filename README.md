@@ -168,7 +168,7 @@ ros2 run aero_pursuit analyze_study.py datasets/studies/<estudo>_<data>
 Pela GCS: **Simulation** → **Batch studies**. Os estudos da monografia são `yaw_camera_speed*.yaml`
 (formulação × câmera × velocidade × distância, em seis trajetórias de `studies/yaw_camera_speed/`).
 
-### Simulações em paralelo (Gazebo)
+### Simulações em paralelo
 
 `tools/lanes.py` divide um estudo entre N cópias completas da simulação Gazebo rodando ao mesmo
 tempo ("lanes"). Cada lane é um contêiner da mesma imagem e da mesma instalação da GCS, com rede e
@@ -182,6 +182,20 @@ aero study status                  # progresso somado; por lane: docker logs -f 
 ```
 
 Nesta máquina (16 núcleos, 2× RTX A2000) 4 lanes mantêm o fator de tempo real em ~0.98.
+
+No Isaac (`--sim isaac`), só para estudos sem visão (alvo virtual: `seno*`, `degraus*`), cada lane
+é um mundo Isaac no host **sem câmeras e sem drones-alvo** (`isaac/run_world.sh --camera none`,
+PX4 de instância K+1: MAVLink 4561+K, agente XRCE em UDP 8889+K, domínio ROS 100+K) e um contêiner
+da imagem da GCS na rede do host com o lado ROS (`isaac_world.launch.xml`) e
+`run_study.py --external-sim --shard K/N`. Os mundos sobem um por vez antes dos estudos (a partida
+do Kit é pesada). Sem renderização um mundo sozinho chega a RTF ~1.24: o limite é o laço de
+física/PX4, não a GPU, e 4 lanes ficam em RTF 1.00. Sem câmera a malha tem menos carga: no
+teste de 8 combinações o Bode bateu com o do mundo único em A2 (≤ 0.1 dB) e ficou ~1 dB abaixo no
+pico em A1, com ~5° a menos de atraso em 1 Hz.
+
+```bash
+tools/lanes.py scenarios/studies/seno_mais.yaml --lanes 4 --sim isaac
+```
 
 ## Parâmetros do controlador
 

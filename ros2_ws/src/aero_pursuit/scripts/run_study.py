@@ -29,6 +29,12 @@ Study file:
 The simulation is started (headless) by sim_manager.sh if it is not running. Each
 run becomes a session in <repo>/datasets (run_id = <scenario>_<variant>_r<k>);
 the summary goes to <repo>/datasets/studies/<study>_<date>/summary.csv.
+
+Parallel simulations (tools/lanes.py): --shard K/N runs only the combinations K, K+N, K+2N...
+of each study, so N copies of the simulation split a study between them.
+
+Studies with `virtual_target: true` (reference tests without vision: seno*, degraus*) get
+virtual_target.py started here, next to the simulation.
 """
 
 import argparse
@@ -56,7 +62,7 @@ class Progress:
     <repo>/datasets/study_progress.json (read by `aero study status` and the GCS)."""
 
     def __init__(self, repo: Path, total: int, tag: str):
-        self.path = repo / 'datasets' / 'study_progress.json'
+        self.path = Path(os.environ.get('AERO_PROGRESS') or repo / 'datasets' / 'study_progress.json')
         self.total = total
         self.tag = tag
         self.done = 0
@@ -255,13 +261,15 @@ def availability_from_bag(session: Path) -> dict:
     return {k: round(v, 3) for k, v in out.items()}
 
 
-def summarize(datasets: Path, since: float, out_csv: Path, tag: str = ''):
+def summarize(datasets: Path, since: float, out_csv: Path, tag: str = '', only=None):
+    """Sessions recorded since `since`; `only`: set of (scenario, variant) to keep (the runs of this
+    study: another simulation may be recording into the same datasets folder at the same time)."""
     rows = []
     for info in sorted(datasets.glob('*/session_info.yaml')):
         if info.stat().st_mtime < since:
             continue
         d = load_session_info(info)
-        if 'run_id' not in d:
+        if 'run_id' not in d or (only is not None and (d.get('scenario'), d.get('variant')) not in only):
             continue
         m, t, modes = d.get('metrics') or {}, d.get('tracking') or {}, d.get('time_in_mode') or {}
         st, tg = d.get('solve_time') or {}, d.get('target') or {}
@@ -332,10 +340,19 @@ def combinations(study: dict) -> list:
     return out
 
 
+def shard(items: list, spec: str) -> list:
+    """Items K, K+N, K+2N... for spec 'K/N' (all for '')."""
+    if not spec:
+        return items
+    k, n = (int(x) for x in spec.split('/'))
+    return items[k::n]
+
+
 def count_runs(study_path: Path, args) -> int:
     study = yaml.safe_load(study_path.read_text())
     reps = args.repetitions or int(study.get('repetitions', 1))
-    return len(study['scenarios']) * len(combinations(study)) * reps
+    n = len(study['scenarios']) * len(combinations(study))
+    return len(shard(list(range(n)), args.shard)) * reps
 
 
 def run_one(study_path: Path, args, repo: Path, runner, progress=None) -> Path:
@@ -360,6 +377,7 @@ def run_one(study_path: Path, args, repo: Path, runner, progress=None) -> Path:
             f = out_dir / f"{doc['name']}__{v['name']}.yaml"
             f.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
             plan.append((f, doc, v['name']))
+    plan = shard(plan, args.shard)
     (out_dir / 'study.yaml').write_text(study_path.read_text())
     print(f'\n#### {study.get("name", study_path.stem)}: {len(plan)} combinations x {reps} repetitions -> {out_dir}')
     if args.dry_run:
@@ -384,7 +402,8 @@ def run_one(study_path: Path, args, repo: Path, runner, progress=None) -> Path:
                 runner.command('stop')
     finally:
         time.sleep(8)  # the last session_info.yaml is written after the post-roll
-        summarize(repo / 'datasets', t0, out_dir / 'summary.csv', args.tag)
+        summarize(repo / 'datasets', t0, out_dir / 'summary.csv', args.tag,
+                  only={(doc['name'], variant) for _, doc, variant in plan})
     return out_dir
 
 
@@ -433,6 +452,8 @@ def main():
     ap.add_argument('--external-sim', action='store_true',
                     help='simulator already running outside sim_manager.sh (Isaac Sim: aero study with the GCS on Isaac)')
     ap.add_argument('--repetitions', type=int, help='overrides the repetitions of the file')
+    ap.add_argument('--shard', default='', metavar='K/N',
+                    help='only the combinations K, K+N, ... of each study (parallel simulations: tools/lanes.py)')
     ap.add_argument('--tag', default='', help='label of this batch (e.g. the simulator): in the folder '
                     'name, a "simulator" column of summary.csv and the progress file')
     args = ap.parse_args()
@@ -445,6 +466,11 @@ def main():
     total = sum(count_runs(p, args) for p in studies)
     progress = None if args.dry_run else Progress(repo, total, args.tag)
     print(f'{total} runs in total')
+    virtual = None
+    if not args.dry_run and any((yaml.safe_load(p.read_text()) or {}).get('virtual_target') for p in studies):
+        virtual = subprocess.Popen(['ros2', 'run', 'aero_pursuit', 'virtual_target.py', '--ros-args',
+                                    '-p', 'use_sim_time:=true', '-p', f'out:={repo / "datasets"}'])
+        print(f'virtual_target.py started (pid {virtual.pid})')
     done = []
     state = 'finished'
     try:
@@ -464,6 +490,8 @@ def main():
         if progress:
             progress.write(state=state)
             progress.line(state)
+        if virtual is not None:
+            virtual.terminate()
         if runner is not None:
             runner.shutdown(stop_sim=not (args.keep_running or args.external_sim))
     if len(done) > 1:

@@ -9,7 +9,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # camera images, loopback-only UDP discovery): fastdds_shm.xml.
 export FASTRTPS_DEFAULT_PROFILES_FILE="$HERE/fastdds_shm.xml"
 unset ROS_AUTOMATIC_DISCOVERY_RANGE ROS_LOCALHOST_ONLY
-bash "$HERE/kill_world.sh" >/dev/null 2>&1 || true
+# A parallel world (tools/lanes.py --sim isaac, AERO_ISAAC_LANE set) leaves the others running.
+[ -n "${AERO_ISAAC_LANE:-}" ] || bash "$HERE/kill_world.sh" >/dev/null 2>&1 || true
 # Shared machine: a memory cap so a runaway never reaches the kernel OOM killer of everyone.
 MEM_MAX="${AERO_ISAAC_MEM_MAX:-48G}"
 if systemd-run --user --scope -q true 2>/dev/null; then
