@@ -12,18 +12,17 @@ Steps, run id degraus_<variant>_r<n> (variant with 'rumo' = heading steps, else 
   xyz  (target_distance 0): offset (0,0,0) -> +2 m x (6 s) -> +2 m y (16 s) -> +2 m z (26 s)
        -> (0,0,0) (36 s): the pursuer must go onto the point.
   rumo (target_distance 7): 7 m away at bearing psi0 -> psi0+45 deg (6 s) -> psi0 (16 s)
-       -> psi0-45 deg (26 s) -> psi0 (36 s).
+       -> psi0-45 deg (26 s) -> psi0 (36 s), around the start point: heading steps only.
   CSV <out>/degraus/<date>_<time>_<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi
 
 Sinusoids, run id seno_f<freq>_<axis>-A<k>_r<n> (freq with '_' for the point; axis x, y, z or rumo;
 amplitude index k = 1..4), still for the first T_SETTLE s, then:
   x, y, z (target_distance 0): offset along the axis = A sin(2 pi f t), A = 0.1, 1, 10, 20 m
   rumo    (target_distance 7): bearing = psi0 + A sin(2 pi f t), A = 1, 10, 80, 180 deg, at 7 m
-  The virtual target velocity goes too, as a real moving target would give it.
-
-Heading tests (rumo): the point is placed around the pursuer's CURRENT position and moves with it
-(relative velocity 0), so only the bearing changes: the position loop has nothing to do and the
-response is the heading loop alone.
+  On x, y, z the virtual target velocity goes too, as a real moving target would give it. The heading
+  point is sent as stationary (velocity 0, like the heading steps): the controllers keep the standoff
+  along the line of sight, so the start position stays the equilibrium and the response is the
+  heading loop alone (with the tangential velocity sent, the pursuer followed it sideways).
   CSV <out>/seno/<date>_<time>_<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,
                                p_x,p_y,p_z,v_x,v_y,v_z,psi
 
@@ -81,25 +80,21 @@ def latest(schedule, t):
     return value
 
 
-def around(p, v, b):
-    """Heading tests: the point HEADING_D away from the pursuer (p, v) at bearing b, moving with it."""
-    return [p[0] + HEADING_D * math.cos(b), p[1] + HEADING_D * math.sin(b), p[2]], list(v), b
-
-
-def reference(test, e, p0, psi0, p, v):
-    """Virtual target (position, velocity, bearing) at e seconds into the run, local ENU.
-    p0, psi0: pursuer at the start of the run; p, v: pursuer now."""
+def reference(test, e, p0, psi0):
+    """Virtual target (position, velocity, bearing) at e seconds into the run, local ENU."""
     if test[0] == 'step':
         if test[1] == 'xyz':
             off = latest(STEPS_XYZ, e)
             return [p0[i] + off[i] for i in range(3)], [0.0, 0.0, 0.0], psi0
-        return around(p, v, psi0 + math.radians(latest(STEPS_HEADING, e)))
+        b = psi0 + math.radians(latest(STEPS_HEADING, e))
+        return [p0[0] + HEADING_D * math.cos(b), p0[1] + HEADING_D * math.sin(b), p0[2]], [0.0, 0.0, 0.0], b
     _, f, axis, amp = test
     w = 2 * math.pi * f
     tau = e - T_SETTLE
     s, c = (math.sin(w * tau), math.cos(w * tau)) if tau >= 0 else (0.0, 0.0)
     if axis == 'rumo':
-        return around(p, v, psi0 + amp * s)
+        b = psi0 + amp * s
+        return [p0[0] + HEADING_D * math.cos(b), p0[1] + HEADING_D * math.sin(b), p0[2]], [0.0, 0.0, 0.0], b
     i = 'xyz'.index(axis)
     pos, vel = list(p0), [0.0, 0.0, 0.0]
     pos[i] += amp * s
@@ -155,7 +150,7 @@ class VirtualTarget(Node):
         now = self.get_clock().now()
         t = now.nanoseconds * 1e-9
         e = t - t0
-        ref, vref, bearing = reference(test, e, p0, psi0, self.p, self.v)
+        ref, vref, bearing = reference(test, e, p0, psi0)
         o = Odometry()
         o.header.stamp = now.to_msg()
         o.header.frame_id = 'x500_depth_0_enu'
