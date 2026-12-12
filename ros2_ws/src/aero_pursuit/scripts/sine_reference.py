@@ -9,11 +9,13 @@ the tracker never acquires, so the estimator publishes nothing). Acts only on ru
 
   x, y, z (target_distance 0): the point oscillates along that axis around the start position,
           offset = A sin(2 pi f (t - T_SETTLE)), A = 0.1, 1, 10, 20 m; velocity = its derivative.
-  rumo    (target_distance 7): the point turns around the pursuer's CURRENT position at 7 m and
-          moves with it (relative velocity 0), bearing = psi0 + A sin(...), A = 1, 10, 80, 180 deg:
-          the position loop has nothing to do, the response is the heading loop alone.
+  rumo    (target_distance 7): the point turns around the start position at 7 m,
+          bearing = psi0 + A sin(...), A = 1, 10, 80, 180 deg, and is sent as STATIONARY (velocity 0,
+          like the heading steps). The controllers keep the standoff along the line of sight, so the
+          start position stays the equilibrium and the response is the heading loop alone; with the
+          tangential velocity sent, the pursuer followed it sideways and the line of sight barely moved.
 
-Before T_SETTLE the point stays at the start (offset 0). The virtual target's velocity is sent too,
+Before T_SETTLE the point stays at the start (offset 0). On x, y, z the virtual target's velocity is sent too,
 as a real moving target would give it (v_rel = v_target - v_pursuer).
 
 Reference and pursuer state go to /sine_reference (PointStamped) and <out>/<run_id>.csv.
@@ -109,8 +111,7 @@ class SineReference(Node):
         ref, vref, bearing = list(p0), [0.0, 0.0, 0.0], psi0
         if axis == 'rumo':
             bearing = psi0 + amp * s
-            ref = [self.p[0] + RUMO_D * math.cos(bearing), self.p[1] + RUMO_D * math.sin(bearing), self.p[2]]
-            vref = list(self.v)          # moves with the pursuer: relative velocity 0
+            ref = [p0[0] + RUMO_D * math.cos(bearing), p0[1] + RUMO_D * math.sin(bearing), p0[2]]
         else:
             i = 'xyz'.index(axis)
             ref[i] += amp * s
