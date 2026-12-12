@@ -8,7 +8,8 @@ position and heading at the start of the run (PX4 local position, ENU):
 
   variant xyz  (target_distance 0): offset (0,0,0) -> +2 m x (6 s) -> +2 m y (16 s) -> +2 m z (26 s)
                -> (0,0,0) (36 s): the pursuer must go onto the point.
-  variant rumo (target_distance 7): 7 m away at bearing psi0 -> psi0+45 deg (6 s) -> psi0 (16 s)
+  variant rumo (target_distance 7): 7 m away from the pursuer's CURRENT position, at bearing psi0
+       -> psi0+45 deg (6 s) -> psi0 (16 s)
                -> psi0-45 deg (26 s) -> psi0 (36 s), around the start point: heading steps only.
 
 The reference (virtual target in the local ENU frame) is also published on /step_reference
@@ -67,7 +68,8 @@ class StepReference(Node):
 
     def on_status(self, s):
         running = s.state == RUNNING and not s.run_id.startswith('seno_')   # seno_*: sine_reference.py
-        if running and (self.run is None or self.run[0] != s.run_id) and self.p is not None:
+        # elapsed < 2: a node (re)started in the middle of a run leaves that run alone.
+        if running and (self.run is None or self.run[0] != s.run_id) and self.p is not None and s.elapsed < 2.0:
             t0 = self.get_clock().now().nanoseconds * 1e-9 - s.elapsed
             variant = 'rumo' if 'rumo' in s.run_id else 'xyz'
             self.run = (s.run_id, variant, t0, self.p, self.psi or 0.0)
@@ -96,7 +98,9 @@ class StepReference(Node):
             ref = tuple(p0[i] + off[i] for i in range(3))
         else:
             b = psi0 + math.radians(at(RUMO, e))
-            ref = (p0[0] + RUMO_D * math.cos(b), p0[1] + RUMO_D * math.sin(b), p0[2])
+            # Around the pursuer's current position, moving with it: only the bearing changes, so the
+            # position loop has nothing to do and the response is the heading loop alone.
+            ref = (self.p[0] + RUMO_D * math.cos(b), self.p[1] + RUMO_D * math.sin(b), self.p[2])
         o = Odometry()
         o.header.stamp = now.to_msg()
         o.header.frame_id = 'x500_depth_0_enu'
@@ -105,7 +109,8 @@ class StepReference(Node):
             ref[0] - self.p[0], ref[1] - self.p[1], ref[2] - self.p[2])
         o.pose.pose.orientation.w = 1.0
         o.twist.twist.linear.x, o.twist.twist.linear.y, o.twist.twist.linear.z = (
-            -self.v[0], -self.v[1], -self.v[2])   # stationary target: v_rel = -v_pursuer
+            (-self.v[0], -self.v[1], -self.v[2]) if variant == 'xyz' else (0.0, 0.0, 0.0))
+        # xyz: stationary target, v_rel = -v_pursuer; rumo: the target moves with the pursuer, v_rel = 0
         self.pub.publish(o)
         r = PointStamped()
         r.header = o.header

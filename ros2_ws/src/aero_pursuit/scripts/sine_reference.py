@@ -9,8 +9,9 @@ the tracker never acquires, so the estimator publishes nothing). Acts only on ru
 
   x, y, z (target_distance 0): the point oscillates along that axis around the start position,
           offset = A sin(2 pi f (t - T_SETTLE)), A = 0.1, 1, 10, 20 m; velocity = its derivative.
-  rumo    (target_distance 7): the point turns around the start position at 7 m,
-          bearing = psi0 + A sin(...), A = 1, 10, 80, 180 deg.
+  rumo    (target_distance 7): the point turns around the pursuer's CURRENT position at 7 m and
+          moves with it (relative velocity 0), bearing = psi0 + A sin(...), A = 1, 10, 80, 180 deg:
+          the position loop has nothing to do, the response is the heading loop alone.
 
 Before T_SETTLE the point stays at the start (offset 0). The virtual target's velocity is sent too,
 as a real moving target would give it (v_rel = v_target - v_pursuer).
@@ -76,7 +77,8 @@ class SineReference(Node):
     def on_status(self, s):
         running = s.state == RUNNING
         cfg = parse(s.run_id) if running else None
-        if cfg and (self.run is None or self.run[0] != s.run_id) and self.p is not None:
+        # elapsed < 2: a node (re)started in the middle of a run leaves that run alone.
+        if cfg and (self.run is None or self.run[0] != s.run_id) and self.p is not None and s.elapsed < 2.0:
             t0 = self.get_clock().now().nanoseconds * 1e-9 - s.elapsed
             self.run = (s.run_id, *cfg, t0, self.p, self.psi or 0.0)
             os.makedirs(self.out, exist_ok=True)
@@ -107,9 +109,8 @@ class SineReference(Node):
         ref, vref, bearing = list(p0), [0.0, 0.0, 0.0], psi0
         if axis == 'rumo':
             bearing = psi0 + amp * s
-            db = amp * w * c
-            ref = [p0[0] + RUMO_D * math.cos(bearing), p0[1] + RUMO_D * math.sin(bearing), p0[2]]
-            vref = [-RUMO_D * math.sin(bearing) * db, RUMO_D * math.cos(bearing) * db, 0.0]
+            ref = [self.p[0] + RUMO_D * math.cos(bearing), self.p[1] + RUMO_D * math.sin(bearing), self.p[2]]
+            vref = list(self.v)          # moves with the pursuer: relative velocity 0
         else:
             i = 'xyz'.index(axis)
             ref[i] += amp * s

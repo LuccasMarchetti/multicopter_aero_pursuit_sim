@@ -1,0 +1,55 @@
+# Frequências extras entre as da matriz (0.15 a 5 Hz), só A1 e A2: A3 e A4 saturam todas acima de 0.1 Hz.
+# Referência senoidal para modelar a dinâmica do perseguidor (MPC): um eixo por execução (x, y, z ou
+# rumo), 8 frequências (0.05, 0.1, 0.2, 0.5, 1, 2, 10 e 20 Hz; cenários seno/f*.yaml) e 4 amplitudes.
+# Sem malha de visão: a referência vem de um alvo virtual publicado por sine_reference.py direto em
+# /target_3d_state_filtered. Precisa dele rodando junto (no contêiner da GCS):
+#   python3 ros2_ws/src/aero_pursuit/scripts/sine_reference.py --ros-args -p use_sim_time:=true
+# Pesos e ganhos iguais aos de degraus.yaml. 10 e 20 Hz ficam acima do Nyquist do controlador (20 Hz) e as
+# amplitudes grandes saturam a aceleração: estão na matriz de propósito.
+name: seno_mais
+repetitions: 1
+scenarios:
+  - seno/f0_15.yaml
+  - seno/f0_3.yaml
+  - seno/f0_4.yaml
+  - seno/f0_6.yaml
+  - seno/f0_7.yaml
+  - seno/f0_8.yaml
+  - seno/f1_5.yaml
+  - seno/f3.yaml
+  - seno/f5.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: mpc                 # the GCS remembers the law chosen by hand
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+axes:
+  eixo:
+    - {name: x, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: y, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: z, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 0.0, target_distance: 0.0}}}
+    - {name: rumo, parameters: {/pursuit_controller_node: {mpc.params.yaw_mode: 3.0, target_distance: 7.0}}}
+  amplitude:   # x, y, z: 0.1, 1, 10, 20 m; rumo: 1, 10, 80, 180 graus (sine_reference.py)
+    - {name: A1}
+    - {name: A2}
