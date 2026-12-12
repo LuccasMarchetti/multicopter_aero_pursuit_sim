@@ -168,6 +168,21 @@ ros2 run aero_pursuit analyze_study.py datasets/studies/<estudo>_<data>
 Pela GCS: **Simulation** → **Batch studies**. Os estudos da monografia são `yaw_camera_speed*.yaml`
 (formulação × câmera × velocidade × distância, em seis trajetórias de `studies/yaw_camera_speed/`).
 
+### Simulações em paralelo (Gazebo)
+
+`tools/lanes.py` divide um estudo entre N cópias completas da simulação Gazebo rodando ao mesmo
+tempo ("lanes"). Cada lane é um contêiner da mesma imagem e da mesma instalação da GCS, com rede e
+domínio ROS próprios: Gazebo, PX4, agente XRCE, nós e `run_study.py --shard K/N` (combinações K,
+K+N, K+2N...). Nada muda nos nós. As sessões vão para `datasets/` como sempre e, no fim, os
+`summary.csv` das lanes são juntados em `datasets/studies/<estudo>_<tag>_<data>/`.
+
+```bash
+tools/lanes.py scenarios/studies/seno_mais.yaml scenarios/studies/seno_pd_mais.yaml --lanes 4 --tag gazebo
+aero study status                  # progresso somado; por lane: docker logs -f aero-lane-K
+```
+
+Nesta máquina (16 núcleos, 2× RTX A2000) 4 lanes mantêm o fator de tempo real em ~0.98.
+
 ## Parâmetros do controlador
 
 Em [`config/aero_pursuit.yaml`](ros2_ws/src/aero_pursuit/config/aero_pursuit.yaml) (comentados), e

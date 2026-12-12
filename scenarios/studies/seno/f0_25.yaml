@@ -1,0 +1,21 @@
+# Referência senoidal a 0.25 Hz (virtual_target.py): 5 s parado, 16 s de senoide, 3 s de folga.
+# O alvo real fica pairando longe e atrás do perseguidor, fora da câmera; ninguém seleciona o alvo.
+# Perseguidor a 30 m para caber a senoide de 20 m em z.
+name: seno_f0_25
+description: Referência senoidal de 0.25 Hz de um alvo virtual (virtual_target.py)
+duration: 24
+repetitions: 1
+target_speed: 0
+target:
+  start: [-60, 0, 12]
+  max_speed: 12.0
+  yaw: hold
+  path:
+    - hover: 24
+pursuer:
+  start: [0, 0, 30]
+  heading_deg: 0
+  face_target: false
+  detection: vision
+  acquisition: manual
+  start_after: 0

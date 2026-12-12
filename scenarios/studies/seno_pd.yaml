@@ -1,11 +1,12 @@
 # Referência senoidal para modelar a dinâmica do perseguidor (PD): um eixo por execução (x, y, z ou
 # rumo), 8 frequências (0.05, 0.1, 0.2, 0.5, 1, 2, 10 e 20 Hz; cenários seno/f*.yaml) e 4 amplitudes.
 # Sem malha de visão: a referência vem de um alvo virtual publicado por virtual_target.py direto em
-# /target_3d_state_filtered. Precisa dele rodando junto (no contêiner da GCS):
-#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
+# /target_3d_state_filtered. O run_study.py sobe o virtual_target.py junto
+# (virtual_target: true).
 # Pesos e ganhos iguais aos de degraus_pid.yaml. 10 e 20 Hz ficam acima do Nyquist do controlador (20 Hz) e as
 # amplitudes grandes saturam a aceleração: estão na matriz de propósito.
 name: seno_pd
+virtual_target: true             # virtual_target.py started by run_study.py (no vision loop)
 repetitions: 1
 scenarios:
   - seno/f0_05.yaml

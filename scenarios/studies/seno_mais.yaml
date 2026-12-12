@@ -1,23 +1,32 @@
-# Frequências extras entre as da matriz (0.15 a 5 Hz), só A1 e A2: A3 e A4 saturam todas acima de 0.1 Hz.
-# Referência senoidal para modelar a dinâmica do perseguidor (MPC): um eixo por execução (x, y, z ou
-# rumo), 8 frequências (0.05, 0.1, 0.2, 0.5, 1, 2, 10 e 20 Hz; cenários seno/f*.yaml) e 4 amplitudes.
-# Sem malha de visão: a referência vem de um alvo virtual publicado por virtual_target.py direto em
-# /target_3d_state_filtered. Precisa dele rodando junto (no contêiner da GCS):
-#   python3 ros2_ws/src/aero_pursuit/scripts/virtual_target.py --ros-args -p use_sim_time:=true
-# Pesos e ganhos iguais aos de degraus.yaml. 10 e 20 Hz ficam acima do Nyquist do controlador (20 Hz) e as
-# amplitudes grandes saturam a aceleração: estão na matriz de propósito.
+# Frequências entre as da matriz de seno.yaml (MPC), para desenhar melhor a curva
+# (sobretudo o pico de 0.5 Hz): 22 frequências de 0.03 a 7 Hz, só as
+# amplitudes A1 e A2 (A3 e A4 saturam acima de 0.1 Hz). Mesmo alvo virtual, pesos e ganhos.
 name: seno_mais
+virtual_target: true             # virtual_target.py started by run_study.py (no vision loop)
 repetitions: 1
 scenarios:
+  - seno/f0_03.yaml
+  - seno/f0_07.yaml
   - seno/f0_15.yaml
+  - seno/f0_25.yaml
   - seno/f0_3.yaml
+  - seno/f0_35.yaml
   - seno/f0_4.yaml
+  - seno/f0_45.yaml
+  - seno/f0_55.yaml
   - seno/f0_6.yaml
+  - seno/f0_65.yaml
   - seno/f0_7.yaml
+  - seno/f0_75.yaml
   - seno/f0_8.yaml
+  - seno/f0_9.yaml
+  - seno/f1_2.yaml
   - seno/f1_5.yaml
+  - seno/f2_5.yaml
   - seno/f3.yaml
+  - seno/f4.yaml
   - seno/f5.yaml
+  - seno/f7.yaml
 common:
   parameters:
     /pursuit_controller_node:
