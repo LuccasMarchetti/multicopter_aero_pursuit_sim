@@ -22,7 +22,9 @@ def migrate_overrides(ov: dict) -> bool:
     pc = ov.get(_PURSUIT)
     if not pc:
         return False
-    stale = [k for k in pc if not k.startswith(_KEPT)]
+    # Names ending in '.' are groups (prefix); the others must match exactly ('controller' must not
+    # keep the old 'controller_type').
+    stale = [k for k in pc if not any(k.startswith(n) if n.endswith('.') else k == n for n in _KEPT)]
     for k in stale:
         pc.pop(k)
     return bool(stale)
