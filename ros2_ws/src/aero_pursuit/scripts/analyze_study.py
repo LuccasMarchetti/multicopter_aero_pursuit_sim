@@ -27,7 +27,8 @@ from collections import defaultdict
 from pathlib import Path
 
 METRICS = [  # (column of summary.csv, label, unit)
-    ('rmse_position', 'Position RMSE (standoff point)', 'm'),
+    ('rmse_position', 'Position RMSE (estimated target)', 'm'),
+    ('rmse_position_truth', 'Position RMSE (true target)', 'm'),
     ('rmse_velocity', 'Relative velocity RMSE', 'm/s'),
     ('rmse_image', 'Target-in-image RMSE', 'rad'),
     ('max_position_error', 'Max position error', 'm'),

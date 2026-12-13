@@ -514,11 +514,13 @@ void SessionRecorderNode::writeSessionInfo(const std::string & reason) const
   out << "  position_on_target_time: " << stats_.position_on_target_time << "\n";
   if (const auto & m = stats_.last_metrics) {
     out << "metrics:  # Accumulated over the last engagement (PursuitMetrics)\n";
-    out << "  rmse_position: " << m->rmse_position << "\n";
+    out << "  rmse_position: " << m->rmse_position << "\n";               // estimated target
+    out << "  rmse_position_truth: " << m->rmse_position_truth << "\n";   // true target (nan: none)
     out << "  rmse_velocity: " << m->rmse_velocity << "\n";
     out << "  rmse_los: " << m->rmse_los << "\n";
     out << "  rmse_image: " << m->rmse_image << "\n";
     out << "  max_position_error: " << m->max_position_error << "\n";
+    out << "  max_position_error_truth: " << m->max_position_error_truth << "\n";
     out << "  effort_l2: " << m->effort_l2 << "\n";
     out << "  effort_l1: " << m->effort_l1 << "\n";
     out << "  engaged_time: " << m->engaged_time << "\n";

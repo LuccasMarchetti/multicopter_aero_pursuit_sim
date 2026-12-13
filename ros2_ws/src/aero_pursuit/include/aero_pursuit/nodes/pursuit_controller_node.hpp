@@ -8,6 +8,7 @@
 #include "aero_pursuit/control/pursuit_supervisor.hpp"
 #include "aero_pursuit/msg/pursuit_metrics.hpp"
 #include "aero_pursuit/msg/pursuit_status.hpp"
+#include "aero_pursuit/msg/scenario_status.hpp"
 #include "aero_pursuit/msg/target_bearing.hpp"
 
 #include <Eigen/Dense>
@@ -142,6 +143,18 @@ private:
   bool pid_heading_ = false;  ///< `controller` == "mpc_pid": MPC translation, PID heading law
   control::PursuitSupervisor supervisor_;
   control::PerformanceMetrics metrics_;
+  /// Ground truth of /scenario/status (5 Hz, RUNNING only): target - pursuer position and velocity
+  /// (world ENU), for the position error with the true target.
+  struct Truth
+  {
+    rclcpp::Time stamp;
+    Eigen::Vector3d p_rel;
+    Eigen::Vector3d v_rel;
+  };
+  std::optional<Truth> truth_;
+  void onScenarioStatus(const msg::ScenarioStatus & msg);
+  /// True target - pursuer at `now` (extrapolated with the velocities, up to 0.5 s old).
+  std::optional<Eigen::Vector3d> trueRelativePosition(const rclcpp::Time & now) const;
   control::CourseRateEstimator target_course_;
   std::optional<TargetEstimate> target_;
   std::optional<BearingEstimate> bearing_;
@@ -173,6 +186,7 @@ private:
   rclcpp::Subscription<px4_msgs::msg::VehicleOdometry>::SharedPtr sub_odometry_;
   rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr sub_tf_static_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr sub_gimbal_;
+  rclcpp::Subscription<msg::ScenarioStatus>::SharedPtr sub_scenario_;
   rclcpp::Publisher<px4_msgs::msg::TrajectorySetpoint>::SharedPtr pub_setpoint_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pub_path_;
   rclcpp::Publisher<msg::PursuitStatus>::SharedPtr pub_status_;

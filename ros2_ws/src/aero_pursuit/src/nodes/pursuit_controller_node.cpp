@@ -95,6 +95,11 @@ PursuitControllerNode::PursuitControllerNode(const rclcpp::NodeOptions & options
     "/tf_static", rclcpp::QoS(100).reliable().transient_local(),
     [this](const tf2_msgs::msg::TFMessage & msg) {onStaticTf(msg);});
 
+  sub_scenario_ = create_subscription<msg::ScenarioStatus>(
+    declare_parameter<std::string>("scenario_status_topic", "/scenario/status"),
+    rclcpp::QoS(1).reliable().transient_local(),
+    [this](const msg::ScenarioStatus & msg) {onScenarioStatus(msg);});
+
   pub_setpoint_ = create_publisher<px4_msgs::msg::TrajectorySetpoint>(output_topic, 10);
   pub_path_ = create_publisher<nav_msgs::msg::Path>(path_topic, 10);
   pub_status_ = create_publisher<msg::PursuitStatus>(status_topic, 10);
@@ -426,6 +431,44 @@ std::pair<double, double> PursuitControllerNode::imageFeatures(const control::Pu
   return {std::atan2(c.y(), c.x()), std::atan2(c.z(), std::hypot(c.x(), c.y()))};
 }
 
+void PursuitControllerNode::onScenarioStatus(const msg::ScenarioStatus & msg)
+{
+  truth_.reset();
+  if (msg.state != msg::ScenarioStatus::RUNNING) {
+    return;
+  }
+  const msg::ScenarioDrone * pursuer = nullptr;
+  const msg::ScenarioDrone * target = nullptr;
+  for (const auto & d : msg.drones) {
+    if (d.role == "pursuer" && !pursuer) {
+      pursuer = &d;
+    } else if (d.role == "target" && d.name == msg.pursuer_target) {
+      target = &d;
+    }
+  }
+  if (!pursuer || !target) {
+    return;  // virtual target (not a simulated drone): no truth
+  }
+  const auto p = [](const auto & v) {return Eigen::Vector3d(v.x, v.y, v.z);};
+  Truth t{rclcpp::Time(msg.header.stamp, get_clock()->get_clock_type()),
+    p(target->position) - p(pursuer->position), p(target->velocity) - p(pursuer->velocity)};
+  if (t.p_rel.allFinite() && t.v_rel.allFinite()) {
+    truth_ = t;
+  }
+}
+
+std::optional<Eigen::Vector3d> PursuitControllerNode::trueRelativePosition(const rclcpp::Time & now) const
+{
+  if (!truth_) {
+    return std::nullopt;
+  }
+  const double age = (now - truth_->stamp).seconds();
+  if (age < -0.05 || age > 0.5) {
+    return std::nullopt;
+  }
+  return truth_->p_rel + truth_->v_rel * std::max(age, 0.0);
+}
+
 void PursuitControllerNode::publishMetrics(
   const rclcpp::Time & now, const control::PursuitState & state,
   const control::ControlCommand & cmd, double solve_time_us)
@@ -439,6 +482,13 @@ void PursuitControllerNode::publishMetrics(
   const Eigen::Vector3d e_v = state.v_chaser - state.v_target;
   const double los = losError(state.p_rel);
   metrics_.update(e_p, e_v, los, cmd.acceleration, dt_);
+  // Same error with the true target: the law's reference against where the target really is.
+  Eigen::Vector3d e_truth = Eigen::Vector3d::Constant(NAN);
+  if (const auto p_true = trueRelativePosition(now)) {
+    e_truth = cmd.position_reference ?
+      Eigen::Vector3d(*p_true - *cmd.position_reference) : control::standoffPoint(*p_true, standoff_);
+    metrics_.updateTruth(e_truth, dt_);
+  }
   const auto image = imageFeatures(state);
   metrics_.updateImage(image.first, image.second, dt_);
 
@@ -456,6 +506,7 @@ void PursuitControllerNode::publishMetrics(
   m.controller = use_pid_ ? pid_.name() : pid_heading_ ? "mpc_pid" : controller_->name();
   m.mode = static_cast<uint8_t>(supervisor_.mode());
   m.position_error = static_cast<float>(e_p.norm());
+  m.position_error_truth = static_cast<float>(e_truth.norm());
   m.velocity_error = static_cast<float>(e_v.norm());
   m.range_error = static_cast<float>(state.p_rel.norm() - standoff_);
   m.los_error = static_cast<float>(los);
@@ -472,6 +523,8 @@ void PursuitControllerNode::publishMetrics(
   m.rmse_los = static_cast<float>(metrics_.rmseLos());
   m.rmse_image = static_cast<float>(metrics_.rmseImage());
   m.max_position_error = static_cast<float>(metrics_.maxPositionError());
+  m.rmse_position_truth = static_cast<float>(metrics_.rmsePositionTruth());
+  m.max_position_error_truth = static_cast<float>(metrics_.maxPositionErrorTruth());
   m.effort_l2 = static_cast<float>(metrics_.effortL2());
   m.effort_l1 = static_cast<float>(metrics_.effortL1());
   m.engaged_time = static_cast<float>(metrics_.duration());

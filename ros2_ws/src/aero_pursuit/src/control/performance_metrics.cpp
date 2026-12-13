@@ -47,6 +47,23 @@ double PerformanceMetrics::rmseVelocity() const {return rms(sum_vel2_, time_);}
 double PerformanceMetrics::rmseLos() const {return rms(sum_los2_, los_time_);}
 double PerformanceMetrics::rmseImage() const {return rms(sum_image2_, image_time_);}
 
+void PerformanceMetrics::updateTruth(const Eigen::Vector3d & position_error, double dt)
+{
+  if (dt <= 0.0 || !position_error.allFinite()) {
+    return;
+  }
+  truth_time_ += dt;
+  sum_truth2_ += position_error.squaredNorm() * dt;
+  max_truth_ = std::max(max_truth_, position_error.norm());
+}
+
+double PerformanceMetrics::rmsePositionTruth() const {return rms(sum_truth2_, truth_time_);}
+
+double PerformanceMetrics::maxPositionErrorTruth() const
+{
+  return truth_time_ > 0.0 ? max_truth_ : std::numeric_limits<double>::quiet_NaN();
+}
+
 void PerformanceMetrics::updateImage(double azimuth, double elevation, double dt)
 {
   if (dt <= 0.0 || !std::isfinite(azimuth) || !std::isfinite(elevation)) {
