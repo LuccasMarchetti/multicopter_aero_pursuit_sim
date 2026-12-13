@@ -25,7 +25,8 @@ namespace aero_pursuit
 ///    last velocity command).
 ///  - The state is published on ~/state (latched) for the scenario_runner.
 ///  - `px4_namespace` (e.g. /px4_1) and `target_system` allow one instance per
-///    vehicle in SITL with several PX4s (swarm).
+///    vehicle in SITL with several PX4s (swarm). target_system 0 (default): the system id the PX4
+///    announces in vehicle_status (instance N of a SITL is N + 1), 1 until it is known.
 class OffboardControlNode : public rclcpp::Node
 {
 public:
@@ -57,7 +58,8 @@ private:
   double setpoint_timeout_;
   double command_retry_period_;
   int prestream_cycles_;
-  uint8_t target_system_ = 1;
+  uint8_t target_system_ = 0;   ///< 0: px4_system_id_
+  uint8_t px4_system_id_ = 0;   ///< from vehicle_status (0: not seen yet)
 
   // Estado
   State state_ = State::kWaitForPx4;

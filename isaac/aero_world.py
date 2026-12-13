@@ -630,7 +630,6 @@ class AeroWorld:
             os.environ[f"PX4_PARAM_{k}"] = str(v)   # inherited by the PX4 process Pegasus launches
         os.environ["PX4_UXRCE_DDS_PORT"] = str(8888 + args.vehicle_id)
         os.environ["PX4_UXRCE_DDS_NS"] = ""          # same /fmu/... topics for every instance
-        os.environ["PX4_PARAM_MAV_SYS_ID"] = "1"      # offboard_control's target_system (rcS: instance + 1)
         cfg = MultirotorConfig()
         cfg.thrust_curve = QuadraticThrustCurve({
             "num_rotors": 4,
@@ -903,6 +902,11 @@ class AeroWorld:
                 ahead = t / args.rtf - (time.time() - wall0)
                 if ahead > 0:
                     time.sleep(ahead)
+                elif ahead < -0.2:
+                    # Behind by more than 0.2 s (a stall, another world starting): accept the
+                    # delay instead of running free until the wall clock is caught up (RTF ~1.4
+                    # for tens of seconds was seen), so the pace stays at --rtf as in Gazebo.
+                    wall0 = time.time() - t / args.rtf
             if args.profile:
                 prof["models"] += t1 - t0
                 prof["render" if render else "physics"] += t2 - t1

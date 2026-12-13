@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <cstdio>
 #include <functional>
 #include <stdexcept>
@@ -82,7 +83,13 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
   tracker_params.model = perception::parseTrackerModel(params_.declare<std::string>(
       "tracker_model", "vit",
       [this](const std::string & v) {pending_model_ = perception::parseTrackerModel(v);},
-      model_desc, rejectIfUnparsable(perception::parseTrackerModel)));
+      model_desc, [this](const std::string & v) -> std::string {
+        const auto error = rejectIfUnparsable(perception::parseTrackerModel)(v);
+        if (!error.empty() || model_paths_[0].empty()) {
+          return error;  // model_paths_ empty: the constructor's own default (checked when loaded)
+        }
+        return missingModelFiles(perception::parseTrackerModel(v));
+      }));
   model_paths_[0] = resolveModelPath(declare_parameter<std::string>("vittrack_model_path", "", read_only));
   model_paths_[1] = resolveModelPath(
     declare_parameter<std::string>("nano_backbone_path", "", read_only), "nanotrackv2_nanotrack_backbone_sim.onnx");
@@ -462,6 +469,20 @@ void VisionTrackerNode::loadVerifierParams()
   verifier_.setParams(p);
 }
 
+std::string VisionTrackerNode::missingModelFiles(perception::TrackerModel model) const
+{
+  VitTracker::Params p;
+  p.model = model;
+  setModelPaths(p);
+  std::string missing;
+  for (const auto & f : {p.model_path, p.model_path_2, p.model_path_3}) {
+    if (!f.empty() && !std::filesystem::exists(f)) {
+      missing += (missing.empty() ? "" : ", ") + f;
+    }
+  }
+  return missing.empty() ? "" : "model files missing (models/download_models.sh): " + missing;
+}
+
 void VisionTrackerNode::setModelPaths(VitTracker::Params & p) const
 {
   switch (p.model) {
@@ -497,9 +518,17 @@ void VisionTrackerNode::onRgb(const std::shared_ptr<const Image> & rgb)
     tracker_params_.score_threshold = static_cast<float>(get_parameter("tracking_score_threshold").as_double());
     tracker_params_.min_consecutive_frames = static_cast<int>(get_parameter("min_consecutive_frames").as_int());
     pending_target_.reset();
-    tracker_ = std::make_unique<VitTracker>(tracker_params_);
-    RCLCPP_WARN(get_logger(), "Inference switched: %s (tracking restarted)",
-      tracker_->backendDescription().c_str());
+    try {
+      tracker_ = std::make_unique<VitTracker>(tracker_params_);
+      RCLCPP_WARN(get_logger(), "Inference switched: %s (tracking restarted)",
+        tracker_->backendDescription().c_str());
+    } catch (const std::exception & e) {
+      // An unreadable model must not take the whole container down (the scenario runner, the
+      // estimator and the controller share it): the previous tracker stays.
+      tracker_params_ = tracker_->params();
+      RCLCPP_ERROR(get_logger(), "Could not switch the tracker (%s): keeping %s", e.what(),
+        tracker_->backendDescription().c_str());
+    }
   }
   if (!processingDue()) {
     return;

@@ -50,6 +50,7 @@ public:
   };
 
   explicit VitTracker(const Params & params);
+  const Params & params() const {return params_;}
 
   void setScoreThreshold(float t) {params_.score_threshold = t;}
   void setMinConsecutiveFrames(int n) {params_.min_consecutive_frames = n;}

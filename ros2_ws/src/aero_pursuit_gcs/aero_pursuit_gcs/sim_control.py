@@ -115,7 +115,12 @@ class SimControl:
             await asyncio.wait_for(asyncio.gather(pump(), proc.wait()), timeout)
             code = proc.returncode
         except asyncio.TimeoutError:
-            proc.kill()
+            # The whole session (start_new_session): the command's children too, then reap it.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            await proc.wait()
             code = -1
         except Exception as e:      # script ausente etc.
             self._log(log_name, f'error: {e}')

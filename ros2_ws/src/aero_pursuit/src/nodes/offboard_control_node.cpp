@@ -28,7 +28,7 @@ OffboardControlNode::OffboardControlNode(const rclcpp::NodeOptions & options)
 {
   // PX4 topic prefix: "" (instance 0) or /px4_<i> (SITL with several vehicles).
   const auto ns = declare_parameter<std::string>("px4_namespace", "");
-  target_system_ = static_cast<uint8_t>(declare_parameter<int>("target_system", 1));
+  target_system_ = static_cast<uint8_t>(declare_parameter<int>("target_system", 0));
   const auto input_topic = declare_parameter<std::string>("input_topic", "/offboard/trajectory_setpoint");
   const auto local_position_topic =
     ns + declare_parameter<std::string>("local_position_topic", "/fmu/out/vehicle_local_position_v1");
@@ -81,6 +81,7 @@ OffboardControlNode::OffboardControlNode(const rclcpp::NodeOptions & options)
   sub_status_ = create_subscription<px4_msgs::msg::VehicleStatus>(
     status_topic, rclcpp::SensorDataQoS(), [this](const px4_msgs::msg::VehicleStatus & msg) {
       armed_ = msg.arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED;
+      px4_system_id_ = msg.system_id;
     });
 
   // Wall timer: the Offboard heartbeat must not depend on /clock.
@@ -167,7 +168,7 @@ void OffboardControlNode::sendCommand(
   cmd.command = command;
   cmd.param1 = param1;
   cmd.param2 = param2;
-  cmd.target_system = target_system_;
+  cmd.target_system = target_system_ ? target_system_ : (px4_system_id_ ? px4_system_id_ : 1);
   cmd.target_component = 1;
   cmd.source_system = 1;
   cmd.source_component = 1;

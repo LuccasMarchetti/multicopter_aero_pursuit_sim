@@ -96,6 +96,20 @@ class Progress:
               f'elapsed {hms(time.time() - self.t0)}{eta}] {what}', flush=True)
 
 
+def stop_group(proc: subprocess.Popen):
+    """SIGINT to the process group (rclpy closes cleanly), SIGKILL if it is still there after 5 s."""
+    import signal
+    for sig, wait in ((signal.SIGINT, 5), (signal.SIGKILL, 2)):
+        try:
+            os.killpg(proc.pid, sig)
+            proc.wait(timeout=wait)
+            return
+        except ProcessLookupError:
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def find_repo() -> Path:
     """Repository root (the script runs from the source tree or from install/)."""
     for p in [Path.cwd(), *Path.cwd().parents, Path(__file__).resolve(), *Path(__file__).resolve().parents]:
@@ -162,6 +176,8 @@ class Runner:
     def command(self, command, path='', variant=''):
         if not self.client.wait_for_service(timeout_sec=120):
             raise RuntimeError('scenario_runner unavailable')
+        if command == 'start':
+            self.status = None   # what comes next is about this start
         req = self.Command.Request(command=command, path=path, variant=variant)
         fut = self.client.call_async(req)
         self.rclpy.spin_until_future_complete(self.node, fut, timeout_sec=10)
@@ -176,11 +192,16 @@ class Runner:
         end = time.monotonic() + timeout
         last = ''
         run_id = ''
+        active = False   # a FINISHED/ERROR counts only after this combination was seen loaded or running
         while time.monotonic() < end:
             self.spin(0.5)
             s = self.status
             if not s or s.scenario != name:
                 continue
+            if s.state_name not in ('FINISHED', 'ERROR'):
+                active = True
+            elif not active:
+                continue   # the previous combination of the same scenario (another variant)
             if progress is not None and s.run_index >= 1 and s.run_id != run_id:  # r0 = loaded, not a run
                 if run_id:
                     progress.done = min(base + reps, progress.done + 1)
@@ -468,8 +489,11 @@ def main():
     print(f'{total} runs in total')
     virtual = None
     if not args.dry_run and any((yaml.safe_load(p.read_text()) or {}).get('virtual_target') for p in studies):
+        # Own process group: `ros2 run` does not pass SIGTERM on to the script, which stayed
+        # running after the study (a second study then had two virtual targets publishing).
         virtual = subprocess.Popen(['ros2', 'run', 'aero_pursuit', 'virtual_target.py', '--ros-args',
-                                    '-p', 'use_sim_time:=true', '-p', f'out:={repo / "datasets"}'])
+                                    '-p', 'use_sim_time:=true', '-p', f'out:={repo / "datasets"}'],
+                                   start_new_session=True)
         print(f'virtual_target.py started (pid {virtual.pid})')
     done = []
     state = 'finished'
@@ -491,7 +515,7 @@ def main():
             progress.write(state=state)
             progress.line(state)
         if virtual is not None:
-            virtual.terminate()
+            stop_group(virtual)
         if runner is not None:
             runner.shutdown(stop_sim=not (args.keep_running or args.external_sim))
     if len(done) > 1:

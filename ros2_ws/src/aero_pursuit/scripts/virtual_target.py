@@ -36,6 +36,7 @@ import re
 import time
 
 import rclpy
+import rclpy.executors
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import PointStamped
@@ -133,7 +134,8 @@ class VirtualTarget(Node):
             folder = os.path.join(self.out, 'degraus' if test[0] == 'step' else 'seno')
             os.makedirs(folder, exist_ok=True)
             # Wall-clock prefix, like the session folders: the MPC and PD studies share run ids.
-            self.csv = open(os.path.join(folder, time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'), 'w')
+            self.csv = open(os.path.join(folder, time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'), 'w',
+                            buffering=1)   # line by line: a killed node leaves whole rows
             self.csv.write((STEP_COLUMNS if test[0] == 'step' else SINE_COLUMNS) + '\n')
             self.get_logger().info(f'run {s.run_id}: {test}, p0 {self.p}, psi0 {self.psi}')
         elif not test and self.run is not None:
@@ -179,7 +181,14 @@ class VirtualTarget(Node):
 
 def main():
     rclpy.init()
-    rclpy.spin(VirtualTarget())
+    node = VirtualTarget()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        if node.csv:
+            node.csv.close()
 
 
 if __name__ == '__main__':

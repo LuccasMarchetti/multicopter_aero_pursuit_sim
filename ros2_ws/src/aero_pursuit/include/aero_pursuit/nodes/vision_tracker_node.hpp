@@ -64,6 +64,8 @@ private:
   /// Empty path: the file in the package share/models (default: ViTTrack).
   std::string resolveModelPath(const std::string & path, const char * file = nullptr) const;
   void setModelPaths(perception::VitTracker::Params & p) const;
+  /// "" if every file of `model` exists, else the message naming the missing ones.
+  std::string missingModelFiles(perception::TrackerModel model) const;
   /// Runs the TrackVerifier on a confirmed frame; inconsistent => no output (and a stop on failure).
   void verify(const std_msgs::msg::Header & header, perception::VitTracker::Result & result,
     std::optional<Localization> & loc);

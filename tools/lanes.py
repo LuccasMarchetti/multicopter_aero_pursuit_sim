@@ -60,7 +60,7 @@ def gcs_config() -> dict:
 
 ISAAC_RUN = 'isaac/run_world.sh'
 ISAAC_WORLD_ARGS = ['--camera', 'none', '--depth', 'none', '--render-every', '1000000',
-                    '--base-drones', '--spare-targets', '--single-gpu']
+                    '--base-drones', '--spare-targets', 'x4', '--single-gpu']
 # Lane K in the container (Isaac): ROS side of the world, wait for the PX4 topics, then the study.
 ISAAC_LANE = r"""
 export FASTRTPS_DEFAULT_PROFILES_FILE=$AERO_REPO/isaac/fastdds_shm.xml
@@ -88,11 +88,12 @@ def isaac_world(k: int) -> subprocess.Popen:
                             stdin=subprocess.DEVNULL, start_new_session=True)
 
 
-def wait_world(k: int, timeout: float = 300.0) -> bool:
-    """True once lane k's world simulates (its first real-time-factor report)."""
+def wait_world(k: int, world: subprocess.Popen, timeout: float = 300.0) -> bool:
+    """True once lane k's world simulates (its first real-time-factor report); False if it
+    exits or takes longer than `timeout`."""
     log = REPO / 'logs' / 'lanes' / f'isaac{k}' / 'world.log'
     end = time.time() + timeout
-    while time.time() < end:
+    while time.time() < end and world.poll() is None:
         if 'RTF=' in log.read_text(errors='replace'):
             return True
         time.sleep(3)
@@ -205,26 +206,29 @@ def main():
     ap.add_argument('--tag', help='label of the batch (default: the simulator)')
     args = ap.parse_args()
     args.tag = args.tag or args.sim
+    busy = subprocess.run(['docker', 'ps', '-q', '--filter', 'name=aero-lane-'],
+                          capture_output=True, text=True).stdout.split()
+    if busy:
+        sys.exit('lanes already running (docker ps --filter name=aero-lane-): they use the same ROS domains')
     cfg = gcs_config()
     since = time.time()
     worlds = []
-    if args.sim == 'isaac':
-        # All the worlds first, one at a time: Kit's start takes ~30 s alone and minutes when several
-        # start together, and a world that starts slows the running ones (no run in the meantime).
-        for k in range(args.lanes):
-            worlds.append(isaac_world(k))
-            if not wait_world(k):
-                stop_isaac(worlds)
-                sys.exit(f'lane {k}: the Isaac world did not start (logs/lanes/isaac{k}/world.log)')
-            print(f'lane {k}: Isaac world simulating (logs/lanes/isaac{k}/world.log)', flush=True)
-    for k in range(args.lanes):
-        subprocess.run(['docker', 'rm', '-f', f'aero-lane-{k}'], capture_output=True)
-        (REPO / 'datasets' / f'study_progress_lane{k}.json').unlink(missing_ok=True)
-        subprocess.run(lane_command(cfg, k, args.lanes, args.study, args), check=True, capture_output=True)
-        print(f'lane {k}: started (docker logs -f aero-lane-{k})', flush=True)
-        if args.sim == 'gazebo':
-            time.sleep(20)   # staggered starts: PX4 builds its parameters and Gazebo loads the models
     try:
+        if args.sim == 'isaac':
+            # All the worlds first, one at a time: Kit's start takes ~30 s alone and minutes when
+            # several start together, and a world that starts slows the running ones.
+            for k in range(args.lanes):
+                worlds.append(isaac_world(k))
+                if not wait_world(k, worlds[-1]):
+                    sys.exit(f'lane {k}: the Isaac world did not start (logs/lanes/isaac{k}/world.log)')
+                print(f'lane {k}: Isaac world simulating (logs/lanes/isaac{k}/world.log)', flush=True)
+        for k in range(args.lanes):
+            subprocess.run(['docker', 'rm', '-f', f'aero-lane-{k}'], capture_output=True)
+            (REPO / 'datasets' / f'study_progress_lane{k}.json').unlink(missing_ok=True)
+            subprocess.run(lane_command(cfg, k, args.lanes, args.study, args), check=True, capture_output=True)
+            print(f'lane {k}: started (docker logs -f aero-lane-{k})', flush=True)
+            if args.sim == 'gazebo':
+                time.sleep(20)   # staggered starts: PX4 builds its parameters and Gazebo loads the models
         while True:
             running = subprocess.run(['docker', 'ps', '-q', '--filter', 'name=aero-lane-'],
                                      capture_output=True, text=True).stdout.split()
@@ -237,9 +241,10 @@ def main():
         print('\nstopping the lanes...')
         subprocess.run(['docker', 'stop', '-t', '30', *[f'aero-lane-{k}' for k in range(args.lanes)]],
                        capture_output=True)
+    finally:
+        if worlds:
+            stop_isaac(worlds)   # also when a world or a container failed to start
     print()
-    if worlds:
-        stop_isaac(worlds)
     for k in range(args.lanes):
         code = subprocess.run(['docker', 'inspect', '-f', '{{.State.ExitCode}}', f'aero-lane-{k}'],
                               capture_output=True, text=True).stdout.strip()
