@@ -10,7 +10,7 @@ namespace aero_pursuit::perception
 
 /// Physical consistency checks of a visual track, independent of the tracker model.
 ///
-/// A class-agnostic tracker (ViTTrack, NanoTrack, DaSiamRPN) keeps a high score on
+/// A class-agnostic tracker (ViTTrack) keeps a high score on
 /// whatever texture it drifted to (sky, ground, a decoy). The checks below use what the
 /// pursuer knows about the target to detect such a drift:
 ///

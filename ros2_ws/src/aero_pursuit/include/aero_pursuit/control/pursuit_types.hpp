@@ -104,6 +104,10 @@ struct ControlCommand
   std::optional<double> yaw;
   /// Heading rate feedforward, ENU (counterclockwise +) [rad/s].
   double yaw_rate = 0.0;
+  /// Relative position the law drives p_rel to (its standoff point, horizontal along the line of
+  /// sight with ref_horizontal) [m]; the position error of the metrics is p_rel minus this.
+  /// Empty: no 3D reference (APPROACH), the metrics use standoffPoint.
+  std::optional<Eigen::Vector3d> position_reference;
 };
 
 /// Angle between the line of sight and the optical axis from the azimuth/elevation offsets

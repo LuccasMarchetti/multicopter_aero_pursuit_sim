@@ -800,9 +800,25 @@ class AeroWorld:
         if self.spectator is not None and tf.child_frame_id == self.spectator.name:
             self.spectator.move(*self._pose_of(tf))
             return
+        if tf.child_frame_id == args.pursuer:
+            self._place_pursuer(*self._pose_of(tf))
+            return
         drone = self.targets.get(tf.child_frame_id)
         if drone:
             drone.teleport(*self._pose_of(tf))
+
+    def _place_pursuer(self, pos, quat):
+        """Pursuer pose set by the scenario runner (a crashed pursuer put back upright, as in
+        Gazebo); at rest. Runs in the main loop (the inbox), between physics steps."""
+        dc = _dynamic_control.acquire_dynamic_control_interface()
+        h = dc.get_rigid_body(f"/World/{args.pursuer}/body")
+        if h == _dynamic_control.INVALID_HANDLE:
+            carb.log_warn(f"set_pose {args.pursuer}: rigid body not found")
+            return
+        dc.set_rigid_body_pose(h, _dynamic_control.Transform(list(map(float, pos)), list(map(float, quat))))
+        dc.set_rigid_body_linear_velocity(h, (0.0, 0.0, 0.0))
+        dc.set_rigid_body_angular_velocity(h, (0.0, 0.0, 0.0))
+        print(f"[aero_world] {args.pursuer} placed at {np.round(pos, 2)}", flush=True)
 
     def _on_twist(self, msg: TwistStamped):
         drone = self.targets.get(msg.header.frame_id)

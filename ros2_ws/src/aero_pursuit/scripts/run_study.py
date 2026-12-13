@@ -33,6 +33,10 @@ the summary goes to <repo>/datasets/studies/<study>_<date>/summary.csv.
 Parallel simulations (tools/lanes.py): --shard K/N runs only the combinations K, K+N, K+2N...
 of each study, so N copies of the simulation split a study between them.
 
+Parameters: before each combination, every parameter that some combination of the run sets
+and this one does not goes back to its value before the first combination, so no run inherits
+what an earlier combination or study of the cascade left on the nodes.
+
 Studies with `virtual_target: true` (reference tests without vision: seno*, degraus*) get
 virtual_target.py started here, next to the simulation.
 """
@@ -160,18 +164,86 @@ class Runner:
     def running(self) -> bool:
         return 'aero_pursuit  running' in self.sim('status').stdout
 
-    def ensure_sim(self, scenario_file: Path, variant: str) -> bool:
-        """Starts the simulation if needed. True if it already started the scenario."""
+    def ensure_sim(self) -> bool:
+        """Starts the simulation (no scenario: the study sends each one) if needed. True if started."""
         if self.running():
             return False
-        env = dict(os.environ, SKIP_PX4_BUILD='1', SCENARIO=str(scenario_file))
+        env = dict(os.environ, SKIP_PX4_BUILD='1')
+        env.pop('SCENARIO', None)
         if self.headless:
             env['GZ_HEADLESS'] = '1'
-        out = self.sim('start', 'record:=true', 'joystick:=false', f'scenario_variant:={variant}', env=env)
+        out = self.sim('start', 'record:=true', 'joystick:=false', env=env)
         if out.returncode != 0:
             raise RuntimeError(out.stdout + out.stderr)
-        print('  simulation started (the scenario starts when the PX4 takes off)')
+        print('  simulation started; waiting for the PX4 to take off...')
+        self.wait_airborne()
         return True
+
+    def wait_airborne(self, timeout: float = 240.0):
+        """Waits for offboard_control to hold in the air (state HOLD/EXTERNAL, latched topic)."""
+        from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+        from std_msgs.msg import String
+        state = {'v': ''}
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                         durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        sub = self.node.create_subscription(String, '/offboard_control/state',
+                                            lambda m: state.update(v=m.data), qos)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and state['v'] not in ('HOLD', 'EXTERNAL'):
+            self.spin(0.5)
+        self.node.destroy_subscription(sub)
+        print(f"  PX4: {state['v'] or 'no state'}")
+
+    # -- parameter baseline ------------------------------------------------------------
+    # A combination that does not set a parameter must not inherit the value an earlier
+    # combination (or study of the cascade) left on the node: before each one, the parameters any
+    # combination of the run sets go back to their values before the first one (the baseline).
+
+    def _param_service(self, node: str, kind: str, timeout: float):
+        from rcl_interfaces.srv import GetParameters, SetParameters
+        srv = GetParameters if kind == 'get' else SetParameters
+        client = self.node.create_client(srv, f'{node}/{kind}_parameters')
+        if not client.wait_for_service(timeout_sec=timeout):
+            self.node.destroy_client(client)
+            return None, None
+        return client, srv
+
+    def snapshot(self, wanted: dict, timeout: float = 120.0) -> dict:
+        """{node: {name: ParameterValue}} of the nodes and names in `wanted` (as they are now)."""
+        base = {}
+        for node, names in wanted.items():
+            client, srv = self._param_service(node, 'get', timeout)
+            if client is None:
+                print(f'  baseline: {node} unavailable, its parameters are not reset between runs')
+                continue
+            names = sorted(names)
+            fut = client.call_async(srv.Request(names=names))
+            self.rclpy.spin_until_future_complete(self.node, fut, timeout_sec=10)
+            if fut.result() is not None:
+                base[node] = dict(zip(names, fut.result().values))
+            self.node.destroy_client(client)
+        return base
+
+    def restore(self, base: dict, keep: dict):
+        """Sets back the baseline of every parameter not in `keep` ({node: names} of the next run).
+        A parameter absent at the baseline (type NOT_SET) is removed again (free-form numbers of
+        the control law, mpc.params.* / pid.params.*)."""
+        from rcl_interfaces.msg import Parameter
+        for node, values in base.items():
+            params = [Parameter(name=n, value=v) for n, v in values.items() if n not in keep.get(node, ())]
+            if not params:
+                continue
+            client, srv = self._param_service(node, 'set', 10.0)
+            if client is None:
+                continue
+            fut = client.call_async(srv.Request(parameters=params))
+            self.rclpy.spin_until_future_complete(self.node, fut, timeout_sec=10)
+            res = fut.result()
+            if res is not None:
+                for p, r in zip(params, res.results):
+                    if not r.successful and p.value.type != 0:
+                        print(f'  baseline: {node} {p.name} not reset ({r.reason})')
+            self.node.destroy_client(client)
 
     def command(self, command, path='', variant=''):
         if not self.client.wait_for_service(timeout_sec=120):
@@ -376,28 +448,41 @@ def count_runs(study_path: Path, args) -> int:
     return len(shard(list(range(n)), args.shard)) * reps
 
 
-def run_one(study_path: Path, args, repo: Path, runner, progress=None) -> Path:
-    """One study on the running (or started) simulation; returns its output folder."""
+def plan_docs(study_path: Path, reps: int) -> list:
+    """[(combined scenario doc, variant name)] of a study, in order (before sharding)."""
+    study = yaml.safe_load(study_path.read_text())
+    common = study.get('common') or {}
+    out = []
+    for sc in study['scenarios']:
+        base = yaml.safe_load((study_path.parent / sc).resolve().read_text())
+        for v in combinations(study):
+            over = {k: val for k, val in v.items() if k != 'name'}
+            doc = deep_merge(deep_merge(base, common), over)
+            doc['repetitions'] = reps
+            out.append((doc, v['name']))
+    return out
+
+
+def parameter_names(doc: dict) -> dict:
+    """{node: set of parameter names} a combined scenario sets."""
+    return {node: set(values or {}) for node, values in (doc.get('parameters') or {}).items()}
+
+
+def run_one(study_path: Path, args, repo: Path, runner, progress=None, baseline=None) -> Path:
+    """One study on the running (or started) simulation; returns its output folder.
+    `baseline`: {'wanted': {node: names}, 'values': None or the snapshot} (see Runner.snapshot)."""
     study = yaml.safe_load(study_path.read_text())
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     tag = f'_{args.tag}' if args.tag else ''
     out_dir = repo / 'datasets' / 'studies' / f"{study.get('name', study_path.stem)}{tag}_{stamp}"
     out_dir.mkdir(parents=True, exist_ok=True)
     reps = args.repetitions or int(study.get('repetitions', 1))
-    variants = combinations(study)
-    common = study.get('common') or {}
-
     # Combinations (scenario x variant), saved for later reproduction.
     plan = []
-    for sc in study['scenarios']:
-        base = yaml.safe_load((study_path.parent / sc).resolve().read_text())
-        for v in variants:
-            over = {k: val for k, val in v.items() if k != 'name'}
-            doc = deep_merge(deep_merge(base, common), over)
-            doc['repetitions'] = reps
-            f = out_dir / f"{doc['name']}__{v['name']}.yaml"
-            f.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
-            plan.append((f, doc, v['name']))
+    for doc, variant in plan_docs(study_path, reps):
+        f = out_dir / f"{doc['name']}__{variant}.yaml"
+        f.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
+        plan.append((f, doc, variant))
     plan = shard(plan, args.shard)
     (out_dir / 'study.yaml').write_text(study_path.read_text())
     print(f'\n#### {study.get("name", study_path.stem)}: {len(plan)} combinations x {reps} repetitions -> {out_dir}')
@@ -412,9 +497,12 @@ def run_one(study_path: Path, args, repo: Path, runner, progress=None) -> Path:
             if progress:
                 progress.write(study=study.get('name', study_path.stem), out_dir=str(out_dir),
                                combination=f'{i}/{len(plan)}', scenario=doc['name'], variant=variant)
-            started = False if args.external_sim else runner.ensure_sim(f, variant)
-            if not started:
-                print('  ', runner.command('start', path=str(f), variant=variant))
+            started = False if args.external_sim else runner.ensure_sim()
+            if baseline is not None:
+                if baseline['values'] is None:
+                    baseline['values'] = runner.snapshot(baseline['wanted'])
+                runner.restore(baseline['values'], parameter_names(doc))
+            print('  ', runner.command('start', path=str(f), variant=variant))
             per_run = (doc.get('duration') or 300) + (doc.get('staging') or {}).get('timeout', 45) + 30
             result = runner.wait_finished(doc['name'], reps * per_run + (180 if started else 30),
                                           progress, base, reps)
@@ -495,6 +583,15 @@ def main():
                                     '-p', 'use_sim_time:=true', '-p', f'out:={repo / "datasets"}'],
                                    start_new_session=True)
         print(f'virtual_target.py started (pid {virtual.pid})')
+    baseline = None
+    if not args.dry_run:
+        wanted = {}
+        for p in studies:
+            reps = args.repetitions or int((yaml.safe_load(p.read_text()) or {}).get('repetitions', 1))
+            for doc, _ in plan_docs(p, reps):
+                for node, names in parameter_names(doc).items():
+                    wanted.setdefault(node, set()).update(names)
+        baseline = {'wanted': wanted, 'values': None}
     done = []
     state = 'finished'
     try:
@@ -503,7 +600,7 @@ def main():
                 print(f'\n######## study {i}/{len(studies)}: {path.name}')
             if progress:
                 progress.write(cascade=f'{i}/{len(studies)}')
-            done.append(run_one(path, args, repo, runner, progress))
+            done.append(run_one(path, args, repo, runner, progress, baseline))
     except KeyboardInterrupt:
         print('\nInterrupted.')
         state = 'interrupted'

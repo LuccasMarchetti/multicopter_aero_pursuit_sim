@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <filesystem>
 #include <cstdio>
 #include <functional>
 #include <stdexcept>
@@ -39,7 +38,7 @@ uint8_t toMsgStatus(VitTracker::Status s)
   return msg::TargetDetection::INACTIVE;
 }
 
-/// ParamBinding validator for a name parsed by `parse` (parseTrackerModel, parseDnnTarget):
+/// ParamBinding validator for a name parsed by `parse` (parseDnnTarget):
 /// accepts it ("") or rejects it with the parser's std::invalid_argument message.
 template<typename Parse>
 std::function<std::string(const std::string &)> rejectIfUnparsable(Parse parse)
@@ -74,34 +73,11 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
   read_only.read_only = true;
 
   VitTracker::Params tracker_params;
-  rcl_interfaces::msg::ParameterDescriptor model_desc;
-  model_desc.description = "vit (ViTTrack) | nano (NanoTrack v2) | dasiamrpn (DaSiamRPN); switchable at "
-    "run time (tracking restarts). Generic trackers: the target is whatever is in the initial ROI";
   // Runtime-changeable parameters (ParamBinding): declared here with what a change does; the
   // on-set callback (onParameters) only runs params_.apply().
-  // tracker_model / dnn_target: a valid new value is applied on the tracker thread (pending_*).
-  tracker_params.model = perception::parseTrackerModel(params_.declare<std::string>(
-      "tracker_model", "vit",
-      [this](const std::string & v) {pending_model_ = perception::parseTrackerModel(v);},
-      model_desc, [this](const std::string & v) -> std::string {
-        const auto error = rejectIfUnparsable(perception::parseTrackerModel)(v);
-        if (!error.empty() || model_paths_[0].empty()) {
-          return error;  // model_paths_ empty: the constructor's own default (checked when loaded)
-        }
-        return missingModelFiles(perception::parseTrackerModel(v));
-      }));
-  model_paths_[0] = resolveModelPath(declare_parameter<std::string>("vittrack_model_path", "", read_only));
-  model_paths_[1] = resolveModelPath(
-    declare_parameter<std::string>("nano_backbone_path", "", read_only), "nanotrackv2_nanotrack_backbone_sim.onnx");
-  model_paths_[2] = resolveModelPath(
-    declare_parameter<std::string>("nano_head_path", "", read_only), "nanotrackv2_nanotrack_head_sim.onnx");
-  model_paths_[3] = resolveModelPath(
-    declare_parameter<std::string>("dasiamrpn_model_path", "", read_only), "dasiamrpn_model.onnx");
-  model_paths_[4] = resolveModelPath(
-    declare_parameter<std::string>("dasiamrpn_kernel_r1_path", "", read_only), "dasiamrpn_kernel_r1.onnx");
-  model_paths_[5] = resolveModelPath(
-    declare_parameter<std::string>("dasiamrpn_kernel_cls1_path", "", read_only), "dasiamrpn_kernel_cls1.onnx");
-  setModelPaths(tracker_params);
+  // dnn_target: a valid new value is applied on the tracker thread (pending_target_).
+  tracker_params.model_path =
+    resolveModelPath(declare_parameter<std::string>("vittrack_model_path", "", read_only));
   rcl_interfaces::msg::ParameterDescriptor target_desc;
   target_desc.description = "cpu | opencl | opencl_fp16 (switchable at run time: recreates the TrackerVit)";
   tracker_params.target = perception::parseDnnTarget(params_.declare<std::string>(
@@ -270,19 +246,18 @@ VisionTrackerNode::VisionTrackerNode(const rclcpp::NodeOptions & options)
     std::bind(&VisionTrackerNode::onParameters, this, std::placeholders::_1));
 }
 
-std::string VisionTrackerNode::resolveModelPath(const std::string & path, const char * file) const
+std::string VisionTrackerNode::resolveModelPath(const std::string & path) const
 {
   if (!path.empty()) {
     return path;
   }
-  return ament_index_cpp::get_package_share_directory("aero_pursuit") + "/models/" +
-         (file ? file : kDefaultModel);
+  return ament_index_cpp::get_package_share_directory("aero_pursuit") + "/models/" + kDefaultModel;
 }
 
 rcl_interfaces::msg::SetParametersResult VisionTrackerNode::onParameters(
   const std::vector<rclcpp::Parameter> & params)
 {
-  // Validates the batch (tracker_model, dnn_target), then runs the on-change of each parameter.
+  // Validates the batch (dnn_target), then runs the on-change of each parameter.
   const auto result = params_.apply(params);
   if (!result.successful) {
     return result;
@@ -469,64 +444,26 @@ void VisionTrackerNode::loadVerifierParams()
   verifier_.setParams(p);
 }
 
-std::string VisionTrackerNode::missingModelFiles(perception::TrackerModel model) const
-{
-  VitTracker::Params p;
-  p.model = model;
-  setModelPaths(p);
-  std::string missing;
-  for (const auto & f : {p.model_path, p.model_path_2, p.model_path_3}) {
-    if (!f.empty() && !std::filesystem::exists(f)) {
-      missing += (missing.empty() ? "" : ", ") + f;
-    }
-  }
-  return missing.empty() ? "" : "model files missing (models/download_models.sh): " + missing;
-}
-
-void VisionTrackerNode::setModelPaths(VitTracker::Params & p) const
-{
-  switch (p.model) {
-    case perception::TrackerModel::kNano:
-      p.model_path = model_paths_[1];
-      p.model_path_2 = model_paths_[2];
-      break;
-    case perception::TrackerModel::kDaSiamRpn:
-      p.model_path = model_paths_[3];
-      p.model_path_2 = model_paths_[4];
-      p.model_path_3 = model_paths_[5];
-      break;
-    case perception::TrackerModel::kVit:
-      p.model_path = model_paths_[0];
-      break;
-  }
-}
-
 void VisionTrackerNode::onRgb(const std::shared_ptr<const Image> & rgb)
 {
   if (verifier_reload_) {
     verifier_reload_ = false;
     loadVerifierParams();
   }
-  if (pending_target_ || pending_model_) {
-    // CPU/GPU or model switch on the tracker thread: recreates the network (tracking restarts).
-    if (pending_target_) {tracker_params_.target = *pending_target_;}
-    if (pending_model_) {
-      tracker_params_.model = *pending_model_;
-      setModelPaths(tracker_params_);
-    }
-    pending_model_.reset();
+  if (pending_target_) {
+    // CPU/GPU switch on the tracker thread: recreates the network (tracking restarts).
+    tracker_params_.target = *pending_target_;
+    pending_target_.reset();
     tracker_params_.score_threshold = static_cast<float>(get_parameter("tracking_score_threshold").as_double());
     tracker_params_.min_consecutive_frames = static_cast<int>(get_parameter("min_consecutive_frames").as_int());
-    pending_target_.reset();
     try {
       tracker_ = std::make_unique<VitTracker>(tracker_params_);
       RCLCPP_WARN(get_logger(), "Inference switched: %s (tracking restarted)",
         tracker_->backendDescription().c_str());
     } catch (const std::exception & e) {
-      // An unreadable model must not take the whole container down (the scenario runner, the
-      // estimator and the controller share it): the previous tracker stays.
-      tracker_params_ = tracker_->params();
-      RCLCPP_ERROR(get_logger(), "Could not switch the tracker (%s): keeping %s", e.what(),
+      // A failure must not take the whole container down (the scenario runner, the estimator and
+      // the controller share it): the previous tracker stays.
+      RCLCPP_ERROR(get_logger(), "Could not switch the inference (%s): keeping %s", e.what(),
         tracker_->backendDescription().c_str());
     }
   }

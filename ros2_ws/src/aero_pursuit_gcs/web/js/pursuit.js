@@ -10,7 +10,7 @@ const NAV_STATES = { 0: 'MANUAL', 1: 'ALTCTL', 2: 'POSCTL', 3: 'AUTO_MISSION', 4
   14: 'OFFBOARD', 17: 'AUTO_TAKEOFF', 18: 'AUTO_LAND' };
 
 const CONTROLLER_PARAMS = ['target_distance', 'max_vel'];
-const VISION_PARAMS = ['tracker_model', 'dnn_target', 'tracking_score_threshold', 'min_consecutive_frames', 'depth_fallback_enabled',
+const VISION_PARAMS = ['dnn_target', 'tracking_score_threshold', 'min_consecutive_frames', 'depth_fallback_enabled',
   'max_processing_rate_hz', 'verifier.enabled', 'verifier.depth_check', 'verifier.scale_check',
   'verifier.appearance_check', 'verifier.appearance_min', 'verifier.score_check', 'verifier.fail_frames',
   'verifier.box_check', 'verifier.max_box_fraction', 'verifier.hold_time', 'verifier.recover_frames'];

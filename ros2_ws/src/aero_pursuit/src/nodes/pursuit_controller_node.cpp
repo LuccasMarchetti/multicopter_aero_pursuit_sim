@@ -433,7 +433,9 @@ void PursuitControllerNode::publishMetrics(
   if (!state.has_position) {
     return;  // no depth: nothing to measure against the 3D estimate
   }
-  const Eigen::Vector3d e_p = control::standoffPoint(state.p_rel, standoff_);
+  // Error from the point the law actually aims at (horizontal standoff with ref_horizontal).
+  const Eigen::Vector3d e_p = cmd.position_reference ?
+    Eigen::Vector3d(state.p_rel - *cmd.position_reference) : control::standoffPoint(state.p_rel, standoff_);
   const Eigen::Vector3d e_v = state.v_chaser - state.v_target;
   const double los = losError(state.p_rel);
   metrics_.update(e_p, e_v, los, cmd.acceleration, dt_);

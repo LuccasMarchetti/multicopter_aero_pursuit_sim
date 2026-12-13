@@ -1,5 +1,5 @@
-# Tracker robustness study: class-agnostic tracker
-# models x physical-consistency verifier. Reduced round: 1 repetition.
+# Tracker robustness study: ViTTrack with and without the physical-consistency verifier.
+# Reduced round: 1 repetition.
 #   s3_figure8: starts ~19 m away (no depth => APPROACH) and passes the target: the
 #               reported runaway (tracker stays "confirmed" on the background).
 
@@ -12,14 +12,6 @@ scenarios:
   - ../tuning/s3_figure8.yaml
 variants:
   - name: vit
-    parameters: {/vision_tracker_node: {tracker_model: vit, verifier.enabled: false}}
+    parameters: {/vision_tracker_node: {verifier.enabled: false}}
   - name: vit_verif
-    parameters: {/vision_tracker_node: {tracker_model: vit, verifier.enabled: true}}
-  - name: nano
-    parameters: {/vision_tracker_node: {tracker_model: nano, verifier.enabled: false}}
-  - name: nano_verif
-    parameters: {/vision_tracker_node: {tracker_model: nano, verifier.enabled: true}}
-  - name: dasiamrpn
-    parameters: {/vision_tracker_node: {tracker_model: dasiamrpn, verifier.enabled: false}}
-  - name: dasiamrpn_verif
-    parameters: {/vision_tracker_node: {tracker_model: dasiamrpn, verifier.enabled: true}}
+    parameters: {/vision_tracker_node: {verifier.enabled: true}}

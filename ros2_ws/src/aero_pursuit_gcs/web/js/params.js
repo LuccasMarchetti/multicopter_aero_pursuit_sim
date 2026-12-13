@@ -6,7 +6,6 @@ import { h, button, select, slider, toggle, textInput, toast, section } from './
 // Known options (string -> drop-down list).
 export const ENUMS = {
   kf_model: ['cv', 'singer'],
-  tracker_model: ['vit', 'nano', 'dasiamrpn'],
   record_mode: ['session', 'continuous'],
   dnn_target: ['cpu', 'opencl', 'opencl_fp16'],
   storage_id: ['mcap', 'sqlite3'],

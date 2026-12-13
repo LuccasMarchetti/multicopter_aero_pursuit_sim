@@ -165,6 +165,10 @@ aero study status | stop ;  aero logs study
 ros2 run aero_pursuit analyze_study.py datasets/studies/<estudo>_<data>
 ```
 
+Antes de cada combinação, os parâmetros que alguma combinação do lote define e esta não define
+voltam ao valor que tinham antes da primeira: nenhuma corrida herda o que um estudo anterior da
+cascata deixou nos nós (ex.: `controller: pid` de `degraus_pid` num estudo que não escolhe a lei).
+
 Pela GCS: **Simulation** → **Batch studies**. Os estudos da monografia são `yaw_camera_speed*.yaml`
 (formulação × câmera × velocidade × distância, em seis trajetórias de `studies/yaw_camera_speed/`).
 

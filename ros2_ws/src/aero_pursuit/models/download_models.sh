@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Downloads the class-agnostic tracker models used by vision_tracker_node
-# (parameter tracker_model). All run on OpenCV DNN (OpenCV >= 4.9, see install_opencv.sh);
-# no ONNX Runtime needed. Uses curl (present in the Docker image) or wget.
-#   vit        ViTTrack (OpenCV Zoo)                     ~0.7 MB  (default)
-#   nano       NanoTrack v2 (HonglinChu/SiamTrackers)    ~1.8 MB
-#   dasiamrpn  DaSiamRPN (OpenCV samples)                ~160 MB  only with --dasiamrpn or DASIAMRPN=1
+# Downloads the tracker model of vision_tracker_node: ViTTrack (OpenCV Zoo, ~0.7 MB), run on
+# OpenCV DNN (OpenCV >= 4.9, see install_opencv.sh); no ONNX Runtime needed. Uses curl (present
+# in the Docker image) or wget.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -33,12 +30,3 @@ fetch() {  # fetch <file> <url>
 
 fetch object_tracking_vittrack_2023sep.onnx \
   https://github.com/opencv/opencv_zoo/raw/main/models/object_tracking_vittrack/object_tracking_vittrack_2023sep.onnx
-NANO=https://github.com/HonglinChu/SiamTrackers/raw/master/NanoTrack/models/nanotrackv2
-fetch nanotrackv2_nanotrack_backbone_sim.onnx "$NANO/nanotrack_backbone_sim.onnx"
-fetch nanotrackv2_nanotrack_head_sim.onnx "$NANO/nanotrack_head_sim.onnx"
-
-if [ "${1:-}" = "--dasiamrpn" ] || [ "${DASIAMRPN:-0}" = "1" ]; then
-  fetch dasiamrpn_model.onnx "https://www.dropbox.com/s/rr1lk9355vzolqv/dasiamrpn_model.onnx?dl=1"
-  fetch dasiamrpn_kernel_r1.onnx "https://www.dropbox.com/s/999cqx5zrfi7w4p/dasiamrpn_kernel_r1.onnx?dl=1"
-  fetch dasiamrpn_kernel_cls1.onnx "https://www.dropbox.com/s/qvmtszx5h339a0w/dasiamrpn_kernel_cls1.onnx?dl=1"
-fi

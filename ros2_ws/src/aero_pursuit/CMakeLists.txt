@@ -439,12 +439,8 @@ install(TARGETS ${AERO_INSTALL_TARGETS}
 install(TARGETS scenario_tool DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY launch config gz_models DESTINATION share/${PROJECT_NAME}/)
-# Tracker models (download with models/download_models.sh); each one is optional.
-foreach(model object_tracking_vittrack_2023sep.onnx nanotrackv2_nanotrack_backbone_sim.onnx
-    nanotrackv2_nanotrack_head_sim.onnx dasiamrpn_model.onnx dasiamrpn_kernel_r1.onnx
-    dasiamrpn_kernel_cls1.onnx)
-  install(FILES models/${model} DESTINATION share/${PROJECT_NAME}/models OPTIONAL)
-endforeach()
+# Tracker model (download with models/download_models.sh).
+install(FILES models/object_tracking_vittrack_2023sep.onnx DESTINATION share/${PROJECT_NAME}/models OPTIONAL)
 install(PROGRAMS scripts/run_study.py scripts/analyze_study.py scripts/view_trajectories.py
   scripts/probe_acquisition.py scripts/calibrate_model_box.py scripts/image_error.py
   scripts/chain_monitor.py scripts/virtual_target.py

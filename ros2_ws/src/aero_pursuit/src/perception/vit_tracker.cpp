@@ -22,30 +22,6 @@ DnnTarget parseDnnTarget(const std::string & name)
   throw std::invalid_argument("invalid dnn_target: '" + name + "' (cpu|opencl|opencl_fp16)");
 }
 
-TrackerModel parseTrackerModel(const std::string & name)
-{
-  if (name == "vit") {
-    return TrackerModel::kVit;
-  }
-  if (name == "nano") {
-    return TrackerModel::kNano;
-  }
-  if (name == "dasiamrpn") {
-    return TrackerModel::kDaSiamRpn;
-  }
-  throw std::invalid_argument("invalid tracker_model: '" + name + "' (vit|nano|dasiamrpn)");
-}
-
-const char * toString(TrackerModel model)
-{
-  switch (model) {
-    case TrackerModel::kNano: return "nano";
-    case TrackerModel::kDaSiamRpn: return "dasiamrpn";
-    case TrackerModel::kVit: break;
-  }
-  return "vit";
-}
-
 namespace
 {
 int toCvTarget(DnnTarget t)
@@ -89,41 +65,13 @@ VitTracker::VitTracker(const Params & params)
   backend_ = "CPU";
 }
 
-cv::Ptr<cv::Tracker> VitTracker::create(DnnTarget target)
+cv::Ptr<cv::TrackerVit> VitTracker::create(DnnTarget target)
 {
-  const int backend = cv::dnn::DNN_BACKEND_OPENCV;
-  switch (params_.model) {
-    case TrackerModel::kNano: {
-        cv::TrackerNano::Params p;
-        p.backbone = params_.model_path;
-        p.neckhead = params_.model_path_2;
-        p.backend = backend;
-        p.target = toCvTarget(target);
-        auto t = cv::TrackerNano::create(p);
-        score_ = [t]() {return t->getTrackingScore();};
-        return t;
-      }
-    case TrackerModel::kDaSiamRpn: {
-        cv::TrackerDaSiamRPN::Params p;
-        p.model = params_.model_path;
-        p.kernel_r1 = params_.model_path_2;
-        p.kernel_cls1 = params_.model_path_3;
-        p.backend = backend;
-        p.target = toCvTarget(target);
-        auto t = cv::TrackerDaSiamRPN::create(p);
-        score_ = [t]() {return t->getTrackingScore();};
-        return t;
-      }
-    case TrackerModel::kVit:
-      break;
-  }
   cv::TrackerVit::Params p;
   p.net = params_.model_path;
-  p.backend = backend;
+  p.backend = cv::dnn::DNN_BACKEND_OPENCV;
   p.target = toCvTarget(target);
-  auto t = cv::TrackerVit::create(p);
-  score_ = [t]() {return t->getTrackingScore();};
-  return t;
+  return cv::TrackerVit::create(p);
 }
 
 void VitTracker::warmUp()
@@ -174,7 +122,7 @@ VitTracker::Result VitTracker::update(const cv::Mat & bgr)
   } else {
     active_ = false;  // the box left the frame: nothing to track from (see start)
   }
-  result.score = ok ? score_() : 0.0;
+  result.score = ok ? tracker_->getTrackingScore() : 0.0f;
   result.box = box_;
 
   if (!ok || result.score < params_.score_threshold) {

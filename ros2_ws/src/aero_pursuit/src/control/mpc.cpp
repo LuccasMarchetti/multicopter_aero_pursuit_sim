@@ -289,6 +289,7 @@ ControlCommand Mpc::compute(const PursuitState & state, double dt)
   const Eigen::Vector3d los = range > 1e-6 ? Eigen::Vector3d(dir / range) :
     Eigen::Vector3d::UnitX();
   const Eigen::Vector3d p_ref = state.standoff * los;
+  cmd.position_reference = p_ref;
 
   // 4) yref per stage: [p_ref; v_rel = 0; bearing = 0 (aligned); a = 0; r = 0],
   //    terminal: the first NY_E entries.

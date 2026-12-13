@@ -85,7 +85,8 @@ ControlCommand Pid::compute(const PursuitState & state, double dt)
   }
   const double range = dir.norm();
   const Eigen::Vector3d los = range > 1e-6 ? Eigen::Vector3d(dir / range) : Eigen::Vector3d::UnitX();
-  const Eigen::Vector3d e = state.p_rel - state.standoff * los;
+  cmd.position_reference = state.standoff * los;
+  const Eigen::Vector3d e = state.p_rel - *cmd.position_reference;
   const Eigen::Vector3d de = state.v_rel;
 
   const Gains g[3] = {gains("xy"), gains("xy"), gains("z")};

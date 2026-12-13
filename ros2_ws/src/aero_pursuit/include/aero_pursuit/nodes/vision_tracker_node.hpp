@@ -62,10 +62,7 @@ private:
   rcl_interfaces::msg::SetParametersResult onParameters(const std::vector<rclcpp::Parameter> & params);
 
   /// Empty path: the file in the package share/models (default: ViTTrack).
-  std::string resolveModelPath(const std::string & path, const char * file = nullptr) const;
-  void setModelPaths(perception::VitTracker::Params & p) const;
-  /// "" if every file of `model` exists, else the message naming the missing ones.
-  std::string missingModelFiles(perception::TrackerModel model) const;
+  std::string resolveModelPath(const std::string & path) const;
   /// Runs the TrackVerifier on a confirmed frame; inconsistent => no output (and a stop on failure).
   void verify(const std_msgs::msg::Header & header, perception::VitTracker::Result & result,
     std::optional<Localization> & loc);
@@ -112,7 +109,6 @@ private:
   mutable std::mutex depth_mutex_;
   perception::VitTracker::Params tracker_params_;
   std::optional<perception::DnnTarget> pending_target_;  ///< CPU/GPU switch requested at runtime
-  std::optional<perception::TrackerModel> pending_model_;  ///< Model switch requested at runtime
   perception::TrackVerifier verifier_;
   perception::AppearanceModel appearance_;
   bool verifier_enabled_ = false;
@@ -120,8 +116,6 @@ private:
   int verifier_failures_ = 0;
   std::string last_verifier_;          ///< Verdict of the current frame (TargetDetection)
   double last_appearance_ = NAN;
-  /// vit, nano backbone/head, dasiamrpn model/kernel_r1/kernel_cls1
-  std::array<std::string, 6> model_paths_;
   rclcpp::CallbackGroup::SharedPtr depth_group_;
   cv::Mat frame_bgr_;   ///< Last frame (reused buffer)
   cv::Mat depth_buf_;   ///< Buffer for converted 16UC1 depth
