@@ -230,6 +230,10 @@ desempenho do rastreador. Na aba **Simulation**, o replay reproduz uma sessão: 
 Gazebo refaz as poses gravadas e renderiza a câmera de novo) ou *só a gravação* (3D, gráficos e
 estado, também com o Isaac). `tools/videos/` tem os scripts usados para gravar os vídeos do TCC.
 
+`datasets/` é área de trabalho, não armazenamento. Depois de um estudo que valha guardar,
+`tools/archive_datasets.sh` copia as sessões e estudos para o arquivo (`~/aero_data` no X99, uma
+pasta por máquina de origem), sem sobrescrever nem apagar nada.
+
 ## Nós ROS 2
 
 Todos rodam como componentes num único processo (`aero_pursuit_container`); as imagens não passam
