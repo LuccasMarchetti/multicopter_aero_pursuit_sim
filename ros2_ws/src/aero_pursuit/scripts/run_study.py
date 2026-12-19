@@ -363,11 +363,15 @@ def summarize(datasets: Path, since: float, out_csv: Path, tag: str = '', only=N
     """Sessions recorded since `since`; `only`: set of (scenario, variant) to keep (the runs of this
     study: another simulation may be recording into the same datasets folder at the same time)."""
     rows = []
+    domain = os.environ.get('ROS_DOMAIN_ID') or '0'
     for info in sorted(datasets.glob('*/session_info.yaml')):
         if info.stat().st_mtime < since:
             continue
         d = load_session_info(info)
         if 'run_id' not in d or (only is not None and (d.get('scenario'), d.get('variant')) not in only):
+            continue
+        # Recorded by another lane (same run of the same study at the same time, another ROS domain).
+        if 'ros_domain_id' in d and str(d['ros_domain_id']) != domain:
             continue
         m, t, modes = d.get('metrics') or {}, d.get('tracking') or {}, d.get('time_in_mode') or {}
         st, tg = d.get('solve_time') or {}, d.get('target') or {}

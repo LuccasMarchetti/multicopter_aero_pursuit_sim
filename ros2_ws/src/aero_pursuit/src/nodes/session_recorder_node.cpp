@@ -500,6 +500,10 @@ void SessionRecorderNode::writeSessionInfo(const std::string & reason) const
     out << "run_id: " << yamlQuoted(stats_.run_id) << "\n";
     out << "detection: " << yamlQuoted(stats_.detection) << "\n";
   }
+  // The ROS domain of the simulation that recorded it: run_study.py keeps only the sessions of its
+  // own domain, since another lane may record the same run into the same datasets folder at once.
+  const char * domain = std::getenv("ROS_DOMAIN_ID");
+  out << "ros_domain_id: " << yamlQuoted(domain && *domain ? domain : "0") << "\n";
   out << "controller: " << yamlQuoted(stats_.controller) << "\n";
   out << "yaw_mode: " << yamlQuoted(stats_.yaw_mode) << "\n";
   out << "time_in_mode:\n";

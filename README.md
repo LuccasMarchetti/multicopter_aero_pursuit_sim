@@ -229,6 +229,19 @@ pico em A1, com ~5° a menos de atraso em 1 Hz.
 tools/lanes.py scenarios/studies/seno_mais.yaml --lanes 4 --sim isaac
 ```
 
+**Dois lotes ao mesmo tempo.** Numa máquina com folga dá para rodar um lote Gazebo e um Isaac, ou
+dois Gazebo, ao mesmo tempo: o segundo lote recebe `--first-lane` depois das lanes do primeiro e uma
+`--tag` própria. Um lote de N lanes a partir de F ocupa as lanes F..F+N−1 do host, e tudo o que é do
+host passa a ser dessa lane: domínio ROS, instância da PX4, portas, partição gz, nome do contêiner,
+logs e arquivo de progresso. O lote divide seus estudos em N shards, como sempre. Ele se recusa a
+começar numa lane em uso, ou com a tag de um lote que está rodando. O progresso de cada lote fica em
+`datasets/study_progress_<tag>.json`, e o `study_progress.json` soma os lotes que estão rodando.
+
+```bash
+tools/lanes.py scenarios/studies/seno.yaml --sim gazebo --lanes 4                  # lanes 0-3, tag gazebo
+tools/lanes.py scenarios/studies/seno.yaml --sim isaac --lanes 2 --first-lane 4    # lanes 4-5, tag isaac
+```
+
 ## Parâmetros do controlador
 
 Em [`config/aero_pursuit.yaml`](ros2_ws/src/aero_pursuit/config/aero_pursuit.yaml) (comentados), e
