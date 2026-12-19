@@ -1,0 +1,57 @@
+# Control of the camera-less simulation (AERO_CAMERAS=0, used by every virtual-target study): the
+# same MPC sine runs as seno.yaml (axes x and rumo, amplitudes A1 and A2, its 8 frequencies) to run
+# WITH the camera sensors, one simulation (AERO_CAMERAS=1 tools/lanes.py ... --lanes 1), to measure the
+# difference against seno.yaml without cameras at every frequency.
+name: seno_cameras
+virtual_target: true
+repetitions: 1
+scenarios:
+- seno/f0_05.yaml
+- seno/f0_1.yaml
+- seno/f0_2.yaml
+- seno/f0_5.yaml
+- seno/f1.yaml
+- seno/f2.yaml
+- seno/f10.yaml
+- seno/f20.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: mpc
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+axes:
+  eixo:
+  - name: x
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: rumo
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 3.0
+        target_distance: 7.0
+  amplitude:
+  - name: A1
+  - name: A2
