@@ -132,10 +132,11 @@ def deep_merge(base: dict, over: dict) -> dict:
 
 
 class Runner:
-    def __init__(self, repo: Path, headless: bool):
+    def __init__(self, repo: Path, headless: bool, cameras: bool = True):
         self.repo = repo
         self.ws = repo / 'ros2_ws'
         self.headless = headless
+        self.cameras = cameras
         import rclpy
         from rclpy.node import Node
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -174,6 +175,8 @@ class Runner:
         env.pop('SCENARIO', None)
         if self.headless:
             env['GZ_HEADLESS'] = '1'
+        if not self.cameras:
+            env.setdefault('AERO_CAMERAS', '0')   # an explicit AERO_CAMERAS=1 keeps them
         out = self.sim('start', 'record:=true', 'joystick:=false', env=env)
         if out.returncode != 0:
             raise RuntimeError(out.stdout + out.stderr)
@@ -483,6 +486,10 @@ def run_one(study_path: Path, args, repo: Path, runner, progress=None, baseline=
     # Combinations (scenario x variant), saved for later reproduction.
     plan = []
     for doc, variant in plan_docs(study_path, reps):
+        if study.get('virtual_target'):
+            # virtual_target.py writes the reference/response CSV of each run into this study's
+            # folder (MPC and PD studies share run ids; parallel lanes share datasets/).
+            doc.setdefault('parameters', {}).setdefault('/virtual_target', {})['csv_dir'] = str(out_dir / 'virtual')
         f = out_dir / f"{doc['name']}__{variant}.yaml"
         f.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
         plan.append((f, doc, variant))
@@ -574,7 +581,10 @@ def main():
     studies = expand(args.study)
     if len(studies) > 1:
         print(f'cascade: {len(studies)} studies -> ' + ', '.join(p.stem for p in studies))
-    runner = None if args.dry_run else Runner(repo, headless=not args.gui)
+    # Every study on a virtual target (no vision loop): the simulation it starts has no camera
+    # sensors (same dynamics, a fraction of the CPU; launch_gz_and_drones.sh AERO_CAMERAS=0).
+    virtual_only = all((yaml.safe_load(p.read_text()) or {}).get('virtual_target') for p in studies)
+    runner = None if args.dry_run else Runner(repo, headless=not args.gui, cameras=not virtual_only)
     total = sum(count_runs(p, args) for p in studies)
     progress = None if args.dry_run else Progress(repo, total, args.tag)
     print(f'{total} runs in total')

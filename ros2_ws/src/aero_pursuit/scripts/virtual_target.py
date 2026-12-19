@@ -23,8 +23,21 @@ amplitude index k = 1..4), still for the first T_SETTLE s, then:
   point is sent as stationary (velocity 0, like the heading steps): the controllers keep the standoff
   along the line of sight, so the start position stays the equilibrium and the response is the
   heading loop alone (with the tangential velocity sent, the pursuer followed it sideways).
+  Variant suffixes after the amplitude (e.g. x-A1-n5, a study axis) are allowed and ignored here.
+  Several axes at once (axis xy, xyc, xz or xyz; amplitude A1..A4 of x, y, z, same on each axis):
+    xy, xz, xyz: the same A sin(2 pi f t) on each axis (in phase: a straight line, 45 deg)
+    xyc: x = A sin, y = A (cos - 1) (circle of radius A through the start point, constant speed)
   CSV <out>/seno/<date>_<time>_<run_id>.csv: t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,
-                               p_x,p_y,p_z,v_x,v_y,v_z,psi
+                               p_x,p_y,p_z,v_x,v_y,v_z,psi,est_x,est_y,est_z
+  (est_*: via_estimator only, target position estimated by the filter: /target_3d_state_filtered +
+   pursuer position at reception; empty in direct runs)
+
+Parameters, read at the start of each run (a study sets them like any node's):
+  csv_dir (''): folder of the CSVs (run_study.py sets <study folder>/virtual); '' = <out>/seno|degraus
+  via_estimator (false): true = the virtual target goes through the Kalman filter
+    (target_estimator_node) as a measurement on /target_3d_position (frame x500_depth_0_enu) at
+    measurement_rate [Hz] (30, the camera's) with Gaussian noise measurement_noise [m] (0.05) per
+    axis, instead of being published directly as the filtered state.
 
 The reference point (local ENU) is also published on /virtual_target (PointStamped).
 
@@ -32,8 +45,10 @@ The reference point (local ENU) is also published on /virtual_target (PointStamp
 """
 import math
 import os
+import random
 import re
 import time
+import zlib
 
 import rclpy
 import rclpy.executors
@@ -53,11 +68,11 @@ STEPS_HEADING = [(0.0, 0.0), (6.0, 45.0), (16.0, 0.0), (26.0, -45.0), (36.0, 0.0
 T_SETTLE = 5.0
 AMP_M = [0.1, 1.0, 10.0, 20.0]
 AMP_DEG = [1.0, 10.0, 80.0, 180.0]
-SINE_RE = re.compile(r'^seno_f([0-9_]+?)_(x|y|z|rumo)-A([1-4])_r\d+$')
+SINE_RE = re.compile(r'^seno_f([0-9_]+?)_(xyz|xyc|xy|xz|x|y|z|rumo)-A([1-4])(?:-[A-Za-z0-9]+)*_r\d+$')
 
 STEP_COLUMNS = 't,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi'
 SINE_COLUMNS = ('t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,'
-                'p_x,p_y,p_z,v_x,v_y,v_z,psi')
+                'p_x,p_y,p_z,v_x,v_y,v_z,psi,est_x,est_y,est_z')
 
 
 def test_of(run_id):
@@ -96,10 +111,17 @@ def reference(test, e, p0, psi0):
     if axis == 'rumo':
         b = psi0 + amp * s
         return [p0[0] + HEADING_D * math.cos(b), p0[1] + HEADING_D * math.sin(b), p0[2]], [0.0, 0.0, 0.0], b
-    i = 'xyz'.index(axis)
     pos, vel = list(p0), [0.0, 0.0, 0.0]
-    pos[i] += amp * s
-    vel[i] = amp * w * c
+    if axis == 'xyc':   # circle through the start point
+        pos[0] += amp * s
+        vel[0] = amp * w * c
+        if tau >= 0:
+            pos[1] += amp * (c - 1.0)
+            vel[1] = -amp * w * s
+        return pos, vel, psi0
+    for i in ('xyz'.index(a) for a in axis):
+        pos[i] += amp * s
+        vel[i] = amp * w * c
     return pos, vel, psi0
 
 
@@ -107,7 +129,17 @@ class VirtualTarget(Node):
     def __init__(self):
         super().__init__('virtual_target')
         self.out = self.declare_parameter('out', '/home/aero/aero_pursuit/datasets').value
+        self.declare_parameter('csv_dir', '')   # run_study.py: <study folder>/virtual; '' = <out>/seno|degraus
+        self.declare_parameter('via_estimator', False)
+        self.declare_parameter('measurement_rate', 30.0)
+        self.declare_parameter('measurement_noise', 0.05)
         self.pub = self.create_publisher(Odometry, '/target_3d_state_filtered', 10)
+        self.pub_meas = self.create_publisher(PointStamped, '/target_3d_position', 10)
+        self.create_subscription(Odometry, '/target_3d_state_filtered', self.on_estimate, 10)
+        self.est = None        # last relative estimate the law received
+        self.mode = None       # (via_estimator, period, noise) of the current run
+        self.next_meas = 0.0
+        self.rng = random.Random()
         self.pub_ref = self.create_publisher(PointStamped, '/virtual_target', 10)
         self.create_subscription(ScenarioStatus, '/scenario/status', self.on_status, 10)
         self.create_subscription(VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1',
@@ -117,6 +149,14 @@ class VirtualTarget(Node):
         self.csv = None
         self.create_timer(0.01, self.tick)   # 100 Hz (the 20 Hz sinusoid needs more than 50)
         self.get_logger().info('virtual_target ready (waiting for a degraus_* or seno_* run)')
+
+    def on_estimate(self, m):
+        # Only through the estimator (a direct run receives its own message back). Absolute
+        # position with the pursuer position at reception, so est_* - ref_* is the filter's error.
+        if not (self.mode and self.mode[0]) or self.p is None:
+            return
+        p = m.pose.pose.position
+        self.est = (self.p[0] + p.x, self.p[1] + p.y, self.p[2] + p.z)
 
     def on_lpos(self, m):
         if not (m.xy_valid and m.z_valid and m.v_xy_valid and m.v_z_valid):
@@ -131,13 +171,21 @@ class VirtualTarget(Node):
         if test and (self.run is None or self.run[0] != s.run_id) and self.p is not None and s.elapsed < 2.0:
             t0 = self.get_clock().now().nanoseconds * 1e-9 - s.elapsed
             self.run = (s.run_id, test, t0, self.p, self.psi or 0.0)
-            folder = os.path.join(self.out, 'degraus' if test[0] == 'step' else 'seno')
+            via = bool(self.get_parameter('via_estimator').value)
+            rate = float(self.get_parameter('measurement_rate').value)
+            self.mode = (via, 1.0 / max(rate, 1.0), float(self.get_parameter('measurement_noise').value))
+            self.next_meas = 0.0
+            self.est = None
+            self.rng.seed(zlib.crc32(s.run_id.encode()))   # same noise sequence for the same run id
+            folder = (str(self.get_parameter('csv_dir').value)
+                      or os.path.join(self.out, 'degraus' if test[0] == 'step' else 'seno'))
             os.makedirs(folder, exist_ok=True)
             # Wall-clock prefix, like the session folders: the MPC and PD studies share run ids.
             self.csv = open(os.path.join(folder, time.strftime('%Y%m%d_%H%M%S_') + s.run_id + '.csv'), 'w',
                             buffering=1)   # line by line: a killed node leaves whole rows
             self.csv.write((STEP_COLUMNS if test[0] == 'step' else SINE_COLUMNS) + '\n')
-            self.get_logger().info(f'run {s.run_id}: {test}, p0 {self.p}, psi0 {self.psi}')
+            self.get_logger().info(f'run {s.run_id}: {test}, p0 {self.p}, psi0 {self.psi}, '
+                                   f'via_estimator {self.mode}')
         elif not test and self.run is not None:
             self.get_logger().info(f'run {self.run[0]} ended')
             self.run = None
@@ -153,21 +201,35 @@ class VirtualTarget(Node):
         t = now.nanoseconds * 1e-9
         e = t - t0
         ref, vref, bearing = reference(test, e, p0, psi0)
-        o = Odometry()
-        o.header.stamp = now.to_msg()
-        o.header.frame_id = 'x500_depth_0_enu'
-        o.child_frame_id = 'target_estimate'
-        o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = (
-            ref[0] - self.p[0], ref[1] - self.p[1], ref[2] - self.p[2])
-        o.pose.pose.orientation.w = 1.0
-        o.twist.twist.linear.x, o.twist.twist.linear.y, o.twist.twist.linear.z = (
-            vref[0] - self.v[0], vref[1] - self.v[1], vref[2] - self.v[2])
-        self.pub.publish(o)
         r = PointStamped()
-        r.header = o.header
+        r.header.stamp = now.to_msg()
         r.header.frame_id = 'px4_local_enu'
         r.point.x, r.point.y, r.point.z = ref
         self.pub_ref.publish(r)
+        if self.mode and self.mode[0]:
+            if t >= self.next_meas:   # camera-like measurement for the Kalman filter
+                nxt = self.next_meas + self.mode[1]
+                self.next_meas = nxt if nxt > t else t + self.mode[1]
+                z = PointStamped()
+                z.header.stamp = now.to_msg()
+                z.header.frame_id = 'x500_depth_0_enu'
+                z.point.x, z.point.y, z.point.z = (
+                    ref[i] - self.p[i] + self.rng.gauss(0.0, self.mode[2]) for i in range(3))
+                self.pub_meas.publish(z)
+        else:
+            o = Odometry()
+            o.header.stamp = now.to_msg()
+            o.header.frame_id = 'x500_depth_0_enu'
+            o.child_frame_id = 'target_estimate'
+            o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = (
+                ref[0] - self.p[0], ref[1] - self.p[1], ref[2] - self.p[2])
+            o.pose.pose.orientation.w = 1.0
+            o.twist.twist.linear.x, o.twist.twist.linear.y, o.twist.twist.linear.z = (
+                vref[0] - self.v[0], vref[1] - self.v[1], vref[2] - self.v[2])
+            self.pub.publish(o)
+        self.write_csv(test, t, e, ref, vref, bearing)
+
+    def write_csv(self, test, t, e, ref, vref, bearing):
         if self.csv:
             if test[0] == 'step':
                 self.csv.write(f'{t:.4f},{e:.4f},{ref[0]:.4f},{ref[1]:.4f},{ref[2]:.4f},'
@@ -176,7 +238,9 @@ class VirtualTarget(Node):
                 self.csv.write(f'{t:.4f},{e:.4f},{ref[0]:.4f},{ref[1]:.4f},{ref[2]:.4f},'
                                f'{vref[0]:.4f},{vref[1]:.4f},{vref[2]:.4f},{bearing:.5f},'
                                f'{self.p[0]:.4f},{self.p[1]:.4f},{self.p[2]:.4f},'
-                               f'{self.v[0]:.4f},{self.v[1]:.4f},{self.v[2]:.4f},{self.psi or 0.0:.5f}\n')
+                               f'{self.v[0]:.4f},{self.v[1]:.4f},{self.v[2]:.4f},{self.psi or 0.0:.5f},'
+                               + (','.join(f'{self.est[i]:.4f}' for i in range(3))
+                                  if self.est else ',,') + '\n')
 
 
 def main():

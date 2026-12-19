@@ -273,6 +273,9 @@ def merge(studies: list, n: int, tag: str, since: float):
         for d in parts:
             for f in d.glob('*.yaml'):
                 shutil.copy2(f, out / f.name)
+            for f in (d / 'virtual').glob('*.csv'):   # virtual_target.py CSVs of the lane's runs
+                (out / 'virtual').mkdir(exist_ok=True)
+                shutil.copy2(f, out / 'virtual' / f.name)
             if (d / 'summary.csv').exists():
                 with open(d / 'summary.csv', newline='') as fh:
                     rows += [dict(r, simulator=tag, lane=d.name.split('-lane')[1].split('_')[0]) for r in csv.DictReader(fh)]

@@ -1,0 +1,81 @@
+# Sine reference through the Kalman filter (PD; same weights and gains as seno_pd.yaml):
+# virtual_target.py sends the virtual target to target_estimator_node as a measurement
+# (/target_3d_position, 30 Hz like the camera) instead of publishing the filtered state, so the
+# response includes the filter (the plain seno studies skip it). Compare with seno_pd.yaml for the
+# effect of the filter; the CSVs also keep the estimate (est_*: Bode of the filter alone).
+# The filter parameters are the ones in config/aero_pursuit.yaml (not fixed here on purpose:
+# change the filter and run this study again).
+#   ruido n0: exact measurement; n5: Gaussian noise of 0.05 m per axis (depth-like)
+# 11 frequencies (0.05 to 2 Hz), amplitudes A1 and A2. Analysis: tools/seno_bode.py.
+name: seno_kf_pd
+virtual_target: true
+repetitions: 1
+scenarios:
+- seno/f0_05.yaml
+- seno/f0_1.yaml
+- seno/f0_2.yaml
+- seno/f0_3.yaml
+- seno/f0_4.yaml
+- seno/f0_5.yaml
+- seno/f0_6.yaml
+- seno/f0_8.yaml
+- seno/f1.yaml
+- seno/f1_5.yaml
+- seno/f2.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: pid
+      max_vel: 12.0
+      pid.params.design: 1.0
+      pid.params.wn_xy: 2.0
+      pid.params.zeta_xy: 0.7
+      pid.params.alpha_xy: 0.0
+      pid.params.wn_z: 2.0
+      pid.params.zeta_z: 0.7
+      pid.params.alpha_z: 0.0
+      pid.params.ref_horizontal: 1.0
+      pid.params.a_max_xy: 8.0
+      pid.params.a_max_z: 4.0
+      pid.params.k_psi: 2.0
+      pid.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+    /virtual_target:
+      via_estimator: true
+      measurement_rate: 30.0
+axes:
+  eixo:
+  - name: x
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: y
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: z
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: rumo
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 3.0
+        target_distance: 7.0
+  amplitude:
+  - name: A1
+  - name: A2
+  ruido:
+  - name: n0
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.0
+  - name: n5
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.05

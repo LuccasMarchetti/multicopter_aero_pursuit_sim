@@ -196,6 +196,21 @@ solução do MPC folgado (p95 de cerca de 10 ms); com 4, o fator de tempo real c
 cerca de 20 ms. Os nós seguem o relógio da simulação, então os resultados batem (dentro de cerca de 1 dB nos
 pontos saturados), mas o estudo não fica muito mais rápido.
 
+Estudos com alvo virtual (`virtual_target: true`: seno*, degraus*) sobem a simulação sem os sensores
+de câmera (`AERO_CAMERAS=0`): a câmera RGB 1920x1080 e a de profundidade do perseguidor e a câmera
+frontal do X4 saem, mas massa, inércia, visual e colisão continuam iguais. Assim o X99 roda 4 lanes
+com fator de tempo real 1.00 e o p95 do MPC em 1–4 ms, igual a uma simulação só. Com `AERO_CAMERAS=1`
+as câmeras voltam. Atenção: o pico ressonante de x com A1 em 0.5 Hz fica cerca de 0.5 dB mais baixo sem as câmeras
+(+10.5 contra +11.1 dB, 3 repetições cada; a fase e o tempo de solução não mudam). Provavelmente é o
+avanço do tempo de simulação com a renderização, que muda o atraso visto pelos nós ROS, já que eles
+não andam em lockstep com o Gazebo. Ao comparar com estudos gravados com câmeras, leve isso em conta.
+
+O `virtual_target.py` grava o CSV de cada corrida em `<pasta do estudo>/virtual/`. Ele também aceita
+vários eixos ao mesmo tempo (`seno_multi*.yaml`: xy, círculo xyc, xz, xyz) e o modo `via_estimator`
+(`seno_kf*.yaml`), em que o alvo virtual entra no filtro de Kalman como medida a 30 Hz, com ou sem
+ruído, em vez de ir direto para a lei. `tools/seno_bode.py <pastas de estudo>` escreve o `bode.csv`
+(ganho e fase por eixo e, no modo KF, também do filtro sozinho).
+
 Enquanto um `run_study.py` está vivo (`datasets/study_progress.json` com o pid dele), a GCS não
 reaplica os parâmetros lembrados nos nós da simulação. Sem isso, um valor mudado à mão e lembrado
 (por exemplo, `acceleration_feedforward=false`) entrava nas corridas de qualquer estudo que não o fixasse.

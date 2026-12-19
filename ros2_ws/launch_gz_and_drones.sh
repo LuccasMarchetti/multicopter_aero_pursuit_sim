@@ -15,6 +15,8 @@
 #                     simulation: same gz partition, or a px4 holding this PX4 instance)
 #   AERO_PX4_INSTANCE=K  PX4 instance (default 0). K > 0 for several simulations on one host:
 #                     own MAVLink ports and rootfs/K, MAV_SYS_ID kept at 1, /fmu/... topics
+#   AERO_CAMERAS=0   pursuer without camera sensors (virtual-target studies: same dynamics, far
+#                     less CPU; run_study.py sets it when every study has virtual_target: true)
 #   GZ_STOP_TIMEOUT=s wait for the graceful shutdown before SIGKILL (default: 5)
 #   AERO_BASE_DRONES="X4:x4:5:-2:1 ..."  target drones of the base world (default: only the X4).
 #   AERO_SCENERY=none|forest_edge    scenery (config/scenery/<name>.json; also in Isaac Sim).
@@ -266,12 +268,42 @@ if [ -z "$ready" ]; then
 fi
 
 MODELS_DIR="$WS_DIR/src/aero_pursuit/gz_models"
+# AERO_CAMERAS=0: copy of a target drone model without its camera sensors (the X4 of Fuel has a
+# 1280x960 front camera rendered at 20 Hz), Fuel includes resolved from the local cache. Prints the
+# path of the copy, or the original if anything is missing.
+nocam_model() {  # nocam_model <model folder>
+  local src="$MODELS_DIR/$1/model.sdf" dst="$LOG_DIR/models/$1"
+  mkdir -p "$dst"
+  python3 - "$src" "$dst" <<'PYEOF' 2>>"$GZ_LOG" || echo "$src"
+import os, re, sys
+from pathlib import Path
+src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+CAM = re.compile(r'<sensor\b[^>]*type=["\'](camera|depth_camera|rgbd_camera|depth)["\'].*?</sensor>', re.S)
+cache = Path(os.environ.get('GZ_FUEL_CACHE_PATH', Path.home() / '.gz' / 'fuel'))
+def fuel(m):
+    url = m.group(1)
+    host, rest = url.split('://', 1)[1].split('/', 1)
+    owner, _, name = rest.split('/', 1)[1].split('/', 2) if rest.startswith('1.0/') else rest.split('/', 2)
+    d = cache / host.lower() / owner.lower() / 'models' / name.lower()
+    versions = sorted((v for v in d.iterdir() if v.name.isdigit()), key=lambda v: int(v.name))
+    sdf = versions[-1] / 'model.sdf'
+    out = dst / f'fuel_{len(list(dst.glob("fuel_*.sdf")))}.sdf'
+    out.write_text(CAM.sub('', sdf.read_text()))
+    return f'<uri>file://{out}</uri>'
+text = re.sub(r'<uri>(https://fuel[^<]+)</uri>', fuel, src.read_text())
+(dst / 'model.sdf').write_text(CAM.sub('', text))
+print(dst / 'model.sdf')
+PYEOF
+}
+
 spawn() {  # spawn <model folder> <name> <x> <y> <z>
+  local sdf="$MODELS_DIR/$1/model.sdf"
+  [ "${AERO_CAMERAS:-1}" = "0" ] && sdf=$(nocam_model "$1")
   if gz service -s "/world/$WORLD_NAME/create" \
       --reqtype gz.msgs.EntityFactory \
       --reptype gz.msgs.Boolean \
       --timeout 10000 \
-      --req "sdf_filename: \"$MODELS_DIR/$1/model.sdf\", name: \"$2\", pose: {position: {x: $3, y: $4, z: $5}}" \
+      --req "sdf_filename: \"$sdf\", name: \"$2\", pose: {position: {x: $3, y: $4, z: $5}}" \
       2>&1 | tee -a "$GZ_LOG" | grep -q "data: true"; then
     echo "Model $2 inserted."
   else
@@ -311,7 +343,29 @@ export PX4_SYS_AUTOSTART=4002 PX4_SIM_MODEL=gz_x500_depth PX4_GZ_WORLD=$WORLD_NA
 # Pursuer: x500_gimbal_depth (camera on a pitch gimbal; a "fixed" camera is the gimbal held still,
 # gimbal_node). Inserted here under the x500_depth name (same frames, topics and bridge), and the
 # PX4 attaches to it instead of spawning its own model (same airframe 4002).
-gimbal_sdf="<sdf version=\"1.9\"><include><uri>file://$MODELS_DIR/x500_gimbal_depth/model.sdf</uri></include></sdf>"
+pursuer_sdf="$MODELS_DIR/x500_gimbal_depth/model.sdf"
+if [ "${AERO_CAMERAS:-1}" = "0" ]; then
+  # Same pursuer without the camera sensors (RGB 1920x1080 and depth 640x480 at 30 Hz, most of
+  # the CPU of a simulation): the OakD-Lite link keeps its mass, inertia, visual and collision,
+  # so the dynamics do not change. For the virtual-target studies (seno*, degraus*), which never
+  # use the camera. Both files are generated from the originals at every start.
+  nocam="$LOG_DIR/models"
+  mkdir -p "$nocam/OakD-Lite-nosensor"
+  python3 - "$PX4_DIR/Tools/simulation/gz/models/OakD-Lite/model.sdf" "$nocam/OakD-Lite-nosensor/model.sdf" \
+      "$pursuer_sdf" "$nocam/x500_gimbal_nocam.sdf" <<'PYEOF'
+import re, sys
+oak_in, oak_out, pur_in, pur_out = sys.argv[1:]
+oak, n = re.subn(r'<sensor\b.*?</sensor>', '', open(oak_in).read(), flags=re.S)
+assert n == 2, f'expected 2 sensors in {oak_in}, found {n}'
+open(oak_out, 'w').write(oak)
+pur, n = re.subn(r'model://OakD-Lite\b', f'file://{oak_out}', open(pur_in).read())
+assert n == 1, f'expected 1 OakD-Lite include in {pur_in}, found {n}'
+open(pur_out, 'w').write(pur)
+PYEOF
+  pursuer_sdf="$nocam/x500_gimbal_nocam.sdf"
+  echo "Pursuer without camera sensors (AERO_CAMERAS=0)."
+fi
+gimbal_sdf="<sdf version=\"1.9\"><include><uri>file://$pursuer_sdf</uri></include></sdf>"
 if gz service -s "/world/$WORLD_NAME/create" --reqtype gz.msgs.EntityFactory \
     --reptype gz.msgs.Boolean --timeout 10000 \
     --req "name: \"x500_depth_0\", allow_renaming: false, sdf: '$gimbal_sdf'" \
