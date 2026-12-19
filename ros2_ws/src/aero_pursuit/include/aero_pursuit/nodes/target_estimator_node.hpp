@@ -4,6 +4,7 @@
 #include "aero_pursuit/estimation/constant_velocity_kf.hpp"
 #include "aero_pursuit/estimation/singer_kf.hpp"
 #include "aero_pursuit/msg/estimator_event.hpp"
+#include "aero_pursuit/msg/kf_innovation.hpp"
 #include "aero_pursuit/msg/target_bearing.hpp"
 #include "aero_pursuit/msg/target_tf_cmd.hpp"
 
@@ -97,6 +98,9 @@ private:
   rclcpp::Time measurementTime(const builtin_interfaces::msg::Time & stamp);
   /// Publishes what happened to the filter on /target_estimator/events (counts resets/rejections).
   void publishEvent(uint8_t kind, const rclcpp::Time & stamp, double gap, double nis);
+  /// The last update's innovation, S and NIS on /target_estimator/innovation, with the mean NIS
+  /// over the last nis_window seconds and its 95 % band for an honest filter.
+  void publishInnovation(const rclcpp::Time & stamp, bool accepted);
 
   // Configuration
   std::string base_frame_;
@@ -151,6 +155,9 @@ private:
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pub_odom_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr pub_marker_;
   rclcpp::Publisher<msg::EstimatorEvent>::SharedPtr pub_event_;
+  rclcpp::Publisher<msg::KfInnovation>::SharedPtr pub_innovation_;
+  double nis_window_ = 5.0;
+  std::deque<std::pair<double, double>> nis_history_;  // (stamp [s], NIS)
   rclcpp::TimerBase::SharedPtr omniscient_timer_;
 };
 

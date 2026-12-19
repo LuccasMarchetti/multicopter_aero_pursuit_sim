@@ -66,6 +66,7 @@ target_estimator_node:
     measurement_noise_std: 0.1          # Margin for depth noise (less aggressive gating)
     reset_timeout: 1.0
     gating_chi2: 16.27            # 0 disables outlier rejection
+    nis_window: 5.0               # [s] of the mean NIS on /target_estimator/innovation (ideal 3)
     max_gate_rejections: 5
     tf_lookup_rate: 30.0
     enu_tf_rate: 50.0

@@ -67,7 +67,7 @@ SessionRecorderNode::SessionRecorderNode(const rclcpp::NodeOptions & options)
   topics_ = declare_parameter<std::vector<std::string>>("topics", {
       "/pursuit/status", "/pursuit/metrics", "/pursuit/predicted_path",
       "/target_detection", "/target_3d_position", "/target_bearing", "/target_bearing_enu",
-      "/target_3d_state_filtered", "/target_estimator/events", "/monitor/kf", "/monitor/latency",
+      "/target_3d_state_filtered", "/target_estimator/events", "/target_estimator/innovation", "/monitor/kf", "/monitor/latency",
       "/offboard/trajectory_setpoint", "/fmu/in/trajectory_setpoint",
       "/gimbal/joint_states", "/gimbal/joint_command",
       "/fmu/out/vehicle_local_position_v1", "/fmu/out/vehicle_attitude", "/fmu/out/vehicle_odometry",

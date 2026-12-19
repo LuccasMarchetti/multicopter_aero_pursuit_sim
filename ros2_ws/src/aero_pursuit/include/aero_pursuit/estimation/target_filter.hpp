@@ -32,9 +32,14 @@ public:
   virtual Eigen::Matrix3d covarianceA() const {return Eigen::Matrix3d::Zero();}
   /// Normalized innovation squared y' S^-1 y of the last update (accepted or not); NaN before one.
   double lastNis() const {return nis_;}
+  /// Innovation y = z - predicted position and its covariance S = H P H' + R of the last update.
+  const Eigen::Vector3d & lastInnovation() const {return innovation_;}
+  const Eigen::Matrix3d & lastInnovationCov() const {return innovation_cov_;}
 
 protected:
   double nis_ = std::numeric_limits<double>::quiet_NaN();
+  Eigen::Vector3d innovation_ = Eigen::Vector3d::Constant(std::numeric_limits<double>::quiet_NaN());
+  Eigen::Matrix3d innovation_cov_ = Eigen::Matrix3d::Constant(std::numeric_limits<double>::quiet_NaN());
 };
 
 }  // namespace aero_pursuit::estimation

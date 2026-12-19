@@ -79,6 +79,8 @@ TargetEstimatorNode::TargetEstimatorNode(const rclcpp::NodeOptions & options)
   // Reliable + transient local (last 20): a GCS that opens later still sees the recent ones.
   pub_event_ = create_publisher<msg::EstimatorEvent>(
     "/target_estimator/events", rclcpp::QoS(20).reliable().transient_local());
+  pub_innovation_ = create_publisher<msg::KfInnovation>("/target_estimator/innovation", 10);
+  nis_window_ = declare_parameter<double>("nis_window", 5.0);   // [s] of the mean NIS
 
   sub_measurement_ = create_subscription<PointStamped>(
     input_topic, 10, [this](const PointStamped & msg) {onMeasurement(msg);});
@@ -463,7 +465,9 @@ void TargetEstimatorNode::processMeasurementEnu(const Eigen::Vector3d & z, const
   }
   last_stamp_ = stamp;
 
-  if (!kf_->update(z, gate_chi2_)) {
+  const bool accepted = kf_->update(z, gate_chi2_);
+  publishInnovation(stamp, accepted);
+  if (!accepted) {
     ++rejections_;
     if (++gate_rejections_ >= max_gate_rejections_) {
       RCLCPP_WARN(get_logger(), "%d measurements rejected in a row: resetting the filter.",
@@ -500,6 +504,48 @@ void TargetEstimatorNode::publishEvent(uint8_t kind, const rclcpp::Time & stamp,
   e.resets = resets_;
   e.rejections = rejections_;
   pub_event_->publish(e);
+}
+
+void TargetEstimatorNode::publishInnovation(const rclcpp::Time & stamp, bool accepted)
+{
+  const double nis = kf_->lastNis();
+  if (!std::isfinite(nis)) {
+    return;
+  }
+  const double t = stamp.seconds();
+  while (!nis_history_.empty() && (nis_history_.front().first < t - nis_window_ || nis_history_.front().first > t)) {
+    nis_history_.pop_front();   // old, or time went back (new run, reset clock)
+  }
+  nis_history_.emplace_back(t, nis);
+  double sum = 0.0;
+  for (const auto & h : nis_history_) {
+    sum += h.second;
+  }
+  const double n = static_cast<double>(nis_history_.size());
+  // 95 % band of the mean of n honest NIS values (sum ~ chi² with k = 3n degrees of freedom),
+  // Wilson-Hilferty: chi²_k(p) ~ k (1 - 2/(9k) + z_p sqrt(2/(9k)))³.
+  const double k = 3.0 * n;
+  const auto chi2 = [k](double z) {
+      const double c = 1.0 - 2.0 / (9.0 * k) + z * std::sqrt(2.0 / (9.0 * k));
+      return k * c * c * c;
+    };
+  msg::KfInnovation m;
+  m.header.stamp = stamp;
+  m.header.frame_id = enu_frame_;
+  const Eigen::Vector3d & y = kf_->lastInnovation();
+  const Eigen::Matrix3d & S = kf_->lastInnovationCov();
+  for (int i = 0; i < 3; ++i) {
+    m.innovation[i] = static_cast<float>(y[i]);
+    m.sigma[i] = static_cast<float>(std::sqrt(std::max(0.0, S(i, i))));
+  }
+  m.nis = static_cast<float>(nis);
+  m.accepted = accepted;
+  m.window = static_cast<float>(nis_window_);
+  m.samples = static_cast<uint32_t>(n);
+  m.mean_nis = static_cast<float>(sum / n);
+  m.mean_nis_lo = static_cast<float>(std::max(0.0, chi2(-1.96)) / n);
+  m.mean_nis_hi = static_cast<float>(chi2(1.96) / n);
+  pub_innovation_->publish(m);
 }
 
 void TargetEstimatorNode::publishEstimate(const rclcpp::Time & stamp)

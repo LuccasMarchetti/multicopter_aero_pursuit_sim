@@ -4,6 +4,8 @@
 //                      the filter, which shows up as a MODEL reset below)
 //   Consistency        /monitor/kf (chain_monitor.py): estimate - simulator truth, against ±2σ of
 //                      the filter's own covariance, with window statistics (simulation only)
+//   Surprise (NIS)     /target_estimator/innovation: each measurement's NIS against the filter's own
+//                      expectation, with the window mean and its 95 % band (real flights too)
 //   Resets             /target_estimator/events: every (re)start of the filter and every rejected
 //                      measurement, with the reason
 //   Latency            /monitor/latency (chain_monitor.py): age of the information at each stage,
@@ -71,6 +73,28 @@ export function monitorPanel(ctl) {
     sNees.set(fmt(nees, 1), grade(Math.abs(Math.log((nees || 1e-9) / 3)), 0.4, 1.0));
   }
 
+  // --- Surprise at each measurement (NIS) -------------------------------------------------------
+  const plotNis = h('div', { style: { height: '200px', position: 'relative' } });
+  const np = new TimePlot(plotNis);
+  np.window = 30;
+  np.add('nis', 'NIS (each measurement)'); np.add('mean', 'mean NIS (window)');
+  np.add('lo', 'honest band (low)'); np.add('hi', 'honest band (high)'); np.add('ref', 'ideal 3');
+  const sNis = stat('mean NIS (ideal 3)'), sBand = stat('honest band'), sSurp = stat('surprise / expected (x y z)');
+  let lastNisKey = '';
+  function onNis(m) {
+    const key = `${m.header.stamp.sec}.${m.header.stamp.nanosec}`;
+    if (key === lastNisKey) return;   // the subscription repeats the latest message
+    lastNisKey = key;
+    const t = nowS();
+    np.push('nis', t, Math.min(m.nis, 30)); np.push('mean', t, m.mean_nis);
+    np.push('lo', t, m.mean_nis_lo); np.push('hi', t, m.mean_nis_hi); np.push('ref', t, 3);
+    const inside = m.mean_nis >= m.mean_nis_lo && m.mean_nis <= m.mean_nis_hi;
+    sNis.set(`${fmt(m.mean_nis, 1)} (${m.samples} in ${fmt(m.window, 0)} s)`,
+      inside ? 'good' : Math.abs(Math.log((m.mean_nis || 1e-9) / 3)) < 1.0 ? 'ok' : 'bad');
+    sBand.set(`${fmt(m.mean_nis_lo, 1)} – ${fmt(m.mean_nis_hi, 1)}`);
+    sSurp.set([0, 1, 2].map((i) => `${fmt(100 * m.innovation[i], 0)}/${fmt(100 * m.sigma[i], 0)}`).join('  ') + ' cm');
+  }
+
   // --- Resets -----------------------------------------------------------------------------------
   const sResets = stat('filter (re)starts'), sRej = stat('rejected measurements');
   const events = h('div', { class: 'list mono', style: { maxHeight: '160px', overflowY: 'auto' } });
@@ -111,6 +135,7 @@ export function monitorPanel(ctl) {
   const SUBS = [
     ['mon-kf', '/monitor/kf', 30, onKf],
     ['mon-ev', '/target_estimator/events', 20, onEvent],
+    ['mon-nis', '/target_estimator/innovation', 30, onNis],
     ['mon-lat', '/monitor/latency', 2, onLatency],
   ];
   ctl.on('msg', (m) => { const s = SUBS.find((x) => x[0] === m.sid); if (s) s[3](m.data); });
@@ -127,6 +152,12 @@ export function monitorPanel(ctl) {
       hint('Estimate − truth with ±2σ of the filter covariance. Consistent: ~95 % inside 2σ and NEES ≈ 3. ' +
         'Lower NEES: σ too large (filter too cautious); higher: the filter trusts itself too much.'),
       choose, plotKf, sRmse, sIn, sNees),
+    section('Surprise at each measurement (NIS)',
+      hint('NIS = (measurement − prediction)² over the surprise the filter expected (its own doubt + R), ' +
+        'summed over x, y, z. Works with real measurements. Honest filter: the window mean stays inside the band ' +
+        'around 3. Above: it trusts itself too much (raise process_noise_std, or R is too small); below: too ' +
+        'little. Blind to a constant bias of the measurement.'),
+      plotNis, sNis, sBand, sSurp),
     section('Filter resets',
       hint('init: first measurement · timeout: gap > reset_timeout · gating: max_gate_rejections in a row · ' +
         'rejected: one measurement outside the gate (grey) · source / model: source or parameters changed.'),

@@ -79,6 +79,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SpectatorCommand.msg"
   "msg/EstimatorEvent.msg"
   "msg/KfMonitor.msg"
+  "msg/KfInnovation.msg"
   "msg/LatencyMonitor.msg"
   "srv/ScenarioCommand.srv"
   "srv/SetDrones.srv"
