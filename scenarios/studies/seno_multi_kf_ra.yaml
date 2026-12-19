@@ -1,0 +1,98 @@
+# seno_multi_kf.yaml with the MPC acceleration weights r_ax = r_ay = r_az at 2.5 and 5 (axis ra; the base study uses 0.5),
+# to see how the acceleration penalty shapes the frequency response. Everything else as in seno_multi_kf.yaml:
+# Sine reference on several axes at once (MPC; same weights and gains as seno.yaml),
+# through the Kalman filter like seno_kf.yaml (virtual target as a 30 Hz measurement; filter parameters
+# from config/aero_pursuit.yaml). Compare with seno_multi.yaml for the effect of the filter. Does the single-axis Bode hold when the axes
+# move together? Couplings: |a| of the horizontal plane (max_acc_xy, PX4 tilt) and thrust (z with xy).
+#   xy:  x = y = A sin(2 pi f t)          (in phase: a 45 deg line, |a| sqrt(2) times one axis)
+#   xyc: x = A sin, y = A (cos - 1)       (circle of radius A: constant speed, rotating acceleration)
+#   xz:  x = z = A sin                    (thrust coupling)
+#   xyz: x = y = z = A sin
+# Amplitude per axis A1 = 0.1 m (linear) and A2 = 1 m (saturates the acceleration above ~0.45 Hz), the
+# same per-axis amplitudes as seno.yaml, so each axis compares directly with its single-axis point.
+# 8 frequencies around the resonance and the bandwidth (0.1 to 2 Hz). Analysis: tools/seno_bode.py.
+name: seno_multi_kf_ra
+virtual_target: true
+repetitions: 1
+scenarios:
+- seno/f0_1.yaml
+- seno/f0_2.yaml
+- seno/f0_3.yaml
+- seno/f0_5.yaml
+- seno/f0_7.yaml
+- seno/f1.yaml
+- seno/f1_5.yaml
+- seno/f2.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: mpc
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+    /virtual_target:
+      via_estimator: true
+      measurement_rate: 30.0
+axes:
+  eixo:
+  - name: xy
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xyc
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xz
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xyz
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  amplitude:
+  - name: A1
+  - name: A2
+  ruido:
+  - name: n0
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.0
+  - name: n5
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.05
+  ra:
+  - name: ra2_5
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.r_ax: 2.5
+        mpc.params.r_ay: 2.5
+        mpc.params.r_az: 2.5
+  - name: ra5
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.r_ax: 5.0
+        mpc.params.r_ay: 5.0
+        mpc.params.r_az: 5.0
