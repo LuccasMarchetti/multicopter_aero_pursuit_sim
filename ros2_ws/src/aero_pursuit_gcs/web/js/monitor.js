@@ -1,4 +1,4 @@
-// Monitor tab: the Kalman filter and the latency of the perception -> control chain, live.
+// Kalman tab: the Kalman filter and the latency of the perception -> control chain, live.
 //
 //   Kalman filter      parameters of /target_estimator_node (applied on the fly; a change rebuilds
 //                      the filter, which shows up as a MODEL reset below)
@@ -44,33 +44,56 @@ export function monitorPanel(ctl) {
   }
 
   // --- Consistency against the truth ----------------------------------------------------------
-  let quantity = 'p', axis = 0;
-  const plotKf = h('div', { style: { height: '220px', position: 'relative' } });
-  const tp = new TimePlot(plotKf);
-  tp.window = 30;
+  // One plot per axis (x, y, z at once) and one that unifies them: the NEES of each estimate.
+  let quantity = 'p';
+  const AXES = ['x', 'y', 'z'];
+  const axisPlots = AXES.map((name) => {
+    const box = h('div', { style: { height: '150px', position: 'relative' } });
+    const tp = new TimePlot(box);
+    tp.window = 30;
+    return { name, box, tp };
+  });
   const resetSeries = () => {
-    tp.series = [];
-    tp.add('e', 'error'); tp.add('up', '+2σ'); tp.add('lo', '−2σ');
+    for (const { name, tp } of axisPlots) {
+      tp.series = [];
+      tp.add('e', `${name}: error`); tp.add('up', '+2σ'); tp.add('lo', '−2σ');
+    }
   };
   resetSeries();
+  const plotNees = h('div', { style: { height: '170px', position: 'relative' } });
+  const neesPlot = new TimePlot(plotNees);
+  neesPlot.window = 30;
+  const resetNees = () => {
+    neesPlot.series = [];
+    neesPlot.add('nees', 'NEES (each estimate, cut at 30)'); neesPlot.add('mean', 'mean NEES (window)');
+    neesPlot.add('ref', 'ideal 3');
+  };
+  resetNees();
   const sRmse = stat('RMS error (window)'), sIn = stat('inside ±2σ (all axes)'), sNees = stat('mean NEES (ideal 3)');
+  const sAxes = stat('error / σ now (x y z)');
   const choose = h('div', { class: 'row' },
     select({ label: 'quantity', options: [['p', 'position [m]'], ['v', 'velocity [m/s]']], value: 'p',
-      onChange: (v) => { quantity = v; resetSeries(); } }),
-    select({ label: 'axis', options: [['0', 'x'], ['1', 'y'], ['2', 'z']], value: '0',
-      onChange: (v) => { axis = Number(v); resetSeries(); } }));
+      onChange: (v) => { quantity = v; resetSeries(); resetNees(); } }));
+  let lastKfKey = '';
 
   function onKf(m) {
+    const key = `${m.header.stamp.sec}.${m.header.stamp.nanosec}`;
+    if (key === lastKfKey) return;   // the subscription repeats the latest message
+    lastKfKey = key;
     const e = quantity === 'p' ? m.e_p : m.e_v, s = quantity === 'p' ? m.sigma_p : m.sigma_v;
     const t = nowS();
-    tp.push('e', t, e[axis]); tp.push('up', t, 2 * s[axis]); tp.push('lo', t, -2 * s[axis]);
+    axisPlots.forEach(({ tp }, i) => { tp.push('e', t, e[i]); tp.push('up', t, 2 * s[i]); tp.push('lo', t, -2 * s[i]); });
     const rmse = quantity === 'p' ? m.rmse_p : m.rmse_v;
     const inside = quantity === 'p' ? m.in_2sigma_p : m.in_2sigma_v;
     const nees = quantity === 'p' ? m.mean_nees_p : m.mean_nees_v;
-    sRmse.set(`${fmt(rmse)} ${quantity === 'p' ? 'm' : 'm/s'}`);
+    neesPlot.push('nees', t, Math.min(quantity === 'p' ? m.nees_p : m.nees_v, 30));
+    neesPlot.push('mean', t, nees); neesPlot.push('ref', t, 3);
+    const u = quantity === 'p' ? 'm' : 'm/s';
+    sRmse.set(`${fmt(rmse)} ${u}`);
     // ~95 % is what a consistent filter gives; 85-99 % is close enough to read as fine.
     sIn.set(`${fmt(100 * inside, 0)} %`, inside >= 0.85 && inside <= 0.99 ? 'good' : inside >= 0.7 ? 'ok' : 'bad');
     sNees.set(fmt(nees, 1), grade(Math.abs(Math.log((nees || 1e-9) / 3)), 0.4, 1.0));
+    sAxes.set([0, 1, 2].map((i) => fmt(e[i] / (s[i] || NaN), 1)).join('  '));
   }
 
   // --- Surprise at each measurement (NIS) -------------------------------------------------------
@@ -79,6 +102,10 @@ export function monitorPanel(ctl) {
   np.window = 30;
   np.add('nis', 'NIS (each measurement)'); np.add('mean', 'mean NIS (window)');
   np.add('lo', 'honest band (low)'); np.add('hi', 'honest band (high)'); np.add('ref', 'ideal 3');
+  const plotAxes = h('div', { style: { height: '170px', position: 'relative' } });
+  const ap = new TimePlot(plotAxes);
+  ap.window = 30;
+  ap.add('x', 'x: y/σ'); ap.add('y', 'y: y/σ'); ap.add('z', 'z: y/σ'); ap.add('up', '+2'); ap.add('lo', '−2');
   const sNis = stat('mean NIS (ideal 3)'), sBand = stat('honest band'), sSurp = stat('surprise / expected (x y z)');
   let lastNisKey = '';
   function onNis(m) {
@@ -88,6 +115,8 @@ export function monitorPanel(ctl) {
     const t = nowS();
     np.push('nis', t, Math.min(m.nis, 30)); np.push('mean', t, m.mean_nis);
     np.push('lo', t, m.mean_nis_lo); np.push('hi', t, m.mean_nis_hi); np.push('ref', t, 3);
+    AXES.forEach((a, i) => ap.push(a, t, Math.max(-6, Math.min(6, m.innovation[i] / (m.sigma[i] || NaN)))));
+    ap.push('up', t, 2); ap.push('lo', t, -2);
     const inside = m.mean_nis >= m.mean_nis_lo && m.mean_nis <= m.mean_nis_hi;
     sNis.set(`${fmt(m.mean_nis, 1)} (${m.samples} in ${fmt(m.window, 0)} s)`,
       inside ? 'good' : Math.abs(Math.log((m.mean_nis || 1e-9) / 3)) < 1.0 ? 'ok' : 'bad');
@@ -132,32 +161,48 @@ export function monitorPanel(ctl) {
   }
 
   // --- Subscriptions ----------------------------------------------------------------------------
+  // The types are given, so the GCS can subscribe before the simulation (and its publishers) exist;
+  // a subscription that fails anyway is tried again every 3 s until it works.
   const SUBS = [
-    ['mon-kf', '/monitor/kf', 30, onKf],
-    ['mon-ev', '/target_estimator/events', 20, onEvent],
-    ['mon-nis', '/target_estimator/innovation', 30, onNis],
-    ['mon-lat', '/monitor/latency', 2, onLatency],
+    ['mon-kf', '/monitor/kf', 'aero_pursuit/msg/KfMonitor', 30, onKf],
+    ['mon-ev', '/target_estimator/events', 'aero_pursuit/msg/EstimatorEvent', 20, onEvent],
+    ['mon-nis', '/target_estimator/innovation', 'aero_pursuit/msg/KfInnovation', 30, onNis],
+    ['mon-lat', '/monitor/latency', 'aero_pursuit/msg/LatencyMonitor', 2, onLatency],
   ];
-  ctl.on('msg', (m) => { const s = SUBS.find((x) => x[0] === m.sid); if (s) s[3](m.data); });
-  ctl.on('open', () => {
-    for (const [sid, topic, rate] of SUBS) ctl.req('sub', { sid, topic, rate }).catch(() => {});
-    loadParams();
-  });
+  const subscribed = new Set();
+  let retry = null;
+  function subscribeAll() {
+    clearTimeout(retry);
+    for (const [sid, topic, type, rate] of SUBS) {
+      if (subscribed.has(sid)) continue;
+      ctl.req('sub', { sid, topic, type, rate }).then(() => subscribed.add(sid)).catch(() => {
+        clearTimeout(retry);
+        retry = setTimeout(subscribeAll, 3000);
+      });
+    }
+  }
+  ctl.on('msg', (m) => { const s = SUBS.find((x) => x[0] === m.sid); if (s) s[4](m.data); });
+  ctl.on('open', () => { subscribed.clear(); subscribeAll(); loadParams(); });
 
   const el = h('div', {},
-    section('Kalman filter',
+    section('Filter parameters',
       hint('Target estimator parameters. A change rebuilds the filter (MODEL reset below).'),
       kfBox),
     section('Consistency (simulator truth)',
       hint('Estimate − truth with ±2σ of the filter covariance. Consistent: ~95 % inside 2σ and NEES ≈ 3. ' +
         'Lower NEES: σ too large (filter too cautious); higher: the filter trusts itself too much.'),
-      choose, plotKf, sRmse, sIn, sNees),
+      choose, ...axisPlots.map((a) => a.box),
+      hint('All axes together: NEES = errorᵀ P⁻¹ error of each estimate (ideal 3; cut at 30 in the plot).'),
+      plotNees, sRmse, sIn, sNees, sAxes),
     section('Surprise at each measurement (NIS)',
       hint('NIS = (measurement − prediction)² over the surprise the filter expected (its own doubt + R), ' +
         'summed over x, y, z. Works with real measurements. Honest filter: the window mean stays inside the band ' +
         'around 3. Above: it trusts itself too much (raise process_noise_std, or R is too small); below: too ' +
         'little. Blind to a constant bias of the measurement.'),
-      plotNis, sNis, sBand, sSurp),
+      plotNis,
+      hint('Per axis: innovation over its expected size (y/σ). Honest: mostly within ±2; a lasting offset ' +
+        'on one axis is a measurement bias or a lag on that axis.'),
+      plotAxes, sNis, sBand, sSurp),
     section('Filter resets',
       hint('init: first measurement · timeout: gap > reset_timeout · gating: max_gate_rejections in a row · ' +
         'rejected: one measurement outside the gate (grey) · source / model: source or parameters changed.'),
@@ -167,5 +212,5 @@ export function monitorPanel(ctl) {
         'over the last 10 s. "control" is the age of the estimate when the control law ran.'),
       latTable, plotLat));
   // Reloads the parameters when the tab opens (the estimator may have restarted with the simulation).
-  return { el, onShow: loadParams };
+  return { el, onShow: () => { loadParams(); subscribeAll(); } };
 }

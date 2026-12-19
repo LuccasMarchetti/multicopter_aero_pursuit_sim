@@ -136,7 +136,7 @@ const TABS = [
   ['joy', 'Joystick', joystickPanel(ctl)],
   ['scenarios', 'Scenarios', scenarios.el, scenarios.onShow],
   ['plots', 'Plots', plotsPanel(ctl, state, plot, showView)],
-  ['monitor', 'Monitor', monitor.el, monitor.onShow],
+  ['monitor', 'Kalman', monitor.el, monitor.onShow],
   ['params', 'Parameters', params.el, params.refresh],
   ['video', 'Video', streamPanel(ctl, state, video)],
   ['topics', 'Topics', topics.el, topics.refresh],

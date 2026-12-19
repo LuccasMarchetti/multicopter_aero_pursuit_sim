@@ -126,6 +126,15 @@ export class Scene3D {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.target.set(0, 0, 2);
+    // Zoom: the wheel moves toward the point under the cursor (free camera), not toward the fixed
+    // orbit centre, where each step shrinks the distance by the same fraction and the camera crawls
+    // and never gets past it. Double-click a drone or the ground to orbit around that point.
+    this.controls.zoomToCursor = true;
+    this.controls.minDistance = 0.3;
+    this.controls.maxDistance = 1500;
+    this.controls.zoomSpeed = 1.5;
+    this.raycaster = new THREE.Raycaster();
+    this.renderer.domElement.addEventListener('dblclick', (e) => this.focusAt(e));
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.0);
@@ -296,8 +305,37 @@ export class Scene3D {
     for (const t of Object.values(this.trails)) { t.n = 0; t.last = null; t.line.geometry.setDrawRange(0, 0); }
   }
 
+  /// Double-click: the orbit centre goes to the drone, trail or ground point under the cursor, and the
+  /// camera moves to keep its direction and get within 6 m of it (closer if it already was).
+  focusAt(e) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(Object.values(this.objects), true);
+    let point = null;
+    if (hits.length) {
+      let o = hits[0].object;
+      while (o.parent && !Object.values(this.objects).includes(o)) o = o.parent;
+      point = o.getWorldPosition(new THREE.Vector3());
+    } else {
+      const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      point = this.raycaster.ray.intersectPlane(ground, new THREE.Vector3());
+    }
+    if (!point) return;
+    this.follow = 'free';
+    const followSel = document.getElementById('follow');
+    if (followSel) followSel.value = 'free';
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = Math.min(6, this.camera.position.distanceTo(point));
+    this.controls.target.copy(point);
+    this.camera.position.copy(point).addScaledVector(dir, Math.max(dist, 1));
+    this.controls.update();
+  }
+
   render() {
     this.update();
+    // Following a drone, the zoom goes toward it (the follow re-centres the orbit every frame).
+    this.controls.zoomToCursor = this.follow === 'free';
     const target = this.follow !== 'free' && this.objects[this.follow];
     if (target) {
       const delta = target.position.clone().sub(this.controls.target);
