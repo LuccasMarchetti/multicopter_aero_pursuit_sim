@@ -57,13 +57,13 @@ target_estimator_node:
     default_target_frame: X4
     use_tf_tracking: false
     kf_model: cv                      # cv | singer (target acceleration as Gauss-Markov state)
-    process_noise_std: 0.5            # TARGET acceleration (the pursuer's enters as a known input)
+    process_noise_std: 4.0            # [m/s²] TARGET acceleration (the pursuer's enters as a known input); ~0.5-1x its peak; seno_kf_q: 3-5 gives NIS/NEES ~3
     singer:                           # kf_model: singer
       accel_std: 1.0                  # sigma_a: stationary target acceleration [m/s²]
       accel_tau: 1.0                  # tau: acceleration correlation time [s]
     omniscient_accel_window: 0.0      # Omniscient accel: 0 = raw 2nd difference; > 0 = quadratic LSQ window [s]
     compensate_chaser_motion: true    # Pursuer velocity (/fmu/out/vehicle_odometry) as KF input
-    measurement_noise_std: 0.1          # Margin for depth noise (less aggressive gating)
+    measurement_noise_std: 0.05       # [m] true depth noise (virtual target noise and camera depth: 1-5 cm); a larger value hides overconfidence
     reset_timeout: 1.0
     gating_chi2: 16.27            # 0 disables outlier rejection
     nis_window: 5.0               # [s] of the mean NIS on /target_estimator/innovation (ideal 3)

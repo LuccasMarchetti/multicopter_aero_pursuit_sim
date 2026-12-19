@@ -1,0 +1,80 @@
+# Sine reference on several axes at once (PD; same weights and gains as seno_pd.yaml),
+# through the Kalman filter like seno_kf.yaml (virtual target as a 30 Hz measurement; filter parameters
+# from config/aero_pursuit.yaml). Compare with seno_multi_pd.yaml for the effect of the filter. Does the single-axis Bode hold when the axes
+# move together? Couplings: |a| of the horizontal plane (max_acc_xy, PX4 tilt) and thrust (z with xy).
+#   xy:  x = y = A sin(2 pi f t)          (in phase: a 45 deg line, |a| sqrt(2) times one axis)
+#   xyc: x = A sin, y = A (cos - 1)       (circle of radius A: constant speed, rotating acceleration)
+#   xz:  x = z = A sin                    (thrust coupling)
+#   xyz: x = y = z = A sin
+# Amplitude per axis A1 = 0.1 m (linear) and A2 = 1 m (saturates the acceleration above ~0.45 Hz), the
+# same per-axis amplitudes as seno_pd.yaml, so each axis compares directly with its single-axis point.
+# 8 frequencies around the resonance and the bandwidth (0.1 to 2 Hz). Analysis: tools/seno_bode.py.
+name: seno_multi_kf_pd
+virtual_target: true
+repetitions: 1
+scenarios:
+- seno/f0_1.yaml
+- seno/f0_2.yaml
+- seno/f0_3.yaml
+- seno/f0_5.yaml
+- seno/f0_7.yaml
+- seno/f1.yaml
+- seno/f1_5.yaml
+- seno/f2.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: pid
+      max_vel: 12.0
+      pid.params.design: 1.0
+      pid.params.wn_xy: 2.0
+      pid.params.zeta_xy: 0.7
+      pid.params.alpha_xy: 0.0
+      pid.params.wn_z: 2.0
+      pid.params.zeta_z: 0.7
+      pid.params.alpha_z: 0.0
+      pid.params.ref_horizontal: 1.0
+      pid.params.a_max_xy: 8.0
+      pid.params.a_max_z: 4.0
+      pid.params.k_psi: 2.0
+      pid.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+    /virtual_target:
+      via_estimator: true
+      measurement_rate: 30.0
+axes:
+  eixo:
+  - name: xy
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xyc
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xz
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: xyz
+    parameters:
+      /pursuit_controller_node:
+        pid.params.yaw_mode: 0.0
+        target_distance: 0.0
+  amplitude:
+  - name: A1
+  - name: A2
+  ruido:
+  - name: n0
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.0
+  - name: n5
+    parameters:
+      /virtual_target:
+        measurement_noise: 0.05
