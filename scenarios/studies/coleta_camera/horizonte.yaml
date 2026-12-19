@@ -1,10 +1,11 @@
-# Coleta da câmera (horizonte): mesma altura (8 m): metade céu, metade chão muito longe atrás do alvo.
-# Perseguidor parado (a perseguição nunca é habilitada), câmera de frente para +x, gimbal seguindo o alvo
-# em elevação. O alvo para 6 s em cada distância (3, 5, 7, 10 e 15 m) e depois a 7 m com 2 m para cada lado
-# (borda da imagem). Compara-se a posição medida pela visão (/target_3d_position) com a verdade
-# (/scenario/status) para medir o viés e o ruído da medida em cada situação.
+# Coleta da câmera (horizonte): mesma altura (8 m), câmera na horizontal: metade céu, metade chão muito longe atrás do alvo.
+# Perseguidor parado (a perseguição nunca é habilitada) de frente para +x. Sem perseguição o gimbal não
+# segue o alvo (auto_pitch só age com o alvo em perseguição): o ângulo da câmera é fixo (pitch_deg) e a
+# geometria mantém o alvo no campo de visão em todas as paradas. O alvo para 6 s em cada distância
+# (3, 5, 7, 10 e 15 m) e depois a 7 m com 2 m para cada lado (borda da imagem). Compara-se a posição
+# medida pela visão (/target_3d_position) com a verdade (/scenario/status): tools/coleta_camera.py.
 name: coleta_horizonte
-description: "Coleta da câmera: mesma altura (8 m): metade céu, metade chão muito longe atrás do alvo"
+description: "Coleta da câmera: mesma altura (8 m), câmera na horizontal: metade céu, metade chão muito longe atrás do alvo"
 duration: 69
 repetitions: 1
 target_speed: 0                  # tempos da própria trajetória (timed)
@@ -42,3 +43,7 @@ pursuer:
     - hover: 89
 staging:
   timeout: 150                   # o Gazebo recém-iniciado demora a decolar o perseguidor
+parameters:
+  /gimbal:
+    auto_pitch: false
+    pitch_deg: 0.0             # [graus] (+ = para cima)

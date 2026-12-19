@@ -12,7 +12,5 @@ scenarios:
   - coleta_camera/rasante.yaml
 common:
   parameters:
-    /gimbal:
-      auto_pitch: true           # câmera segue o alvo em elevação (céu e fundo pedem câmera inclinada)
     /scenario_runner:
       target_speed: 0.0          # o valor vivo da GCS aceleraria o relógio da trajetória timed
