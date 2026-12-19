@@ -5,7 +5,9 @@
 - Never delete sessions on any machine unless they are already in the archive and its backup.
 - Datasets never go into git, Google Drive or the monograph/paper repositories. Those take only small extracted results (the npz/csv/json behind a figure), each with the names of the sessions it came from.
 - The `session` column of a `summary.csv` holds an absolute path on the machine that recorded it. Find the session by its folder name under the archive.
-- Not archived yet: the November monograph studies live in X99 `~/aero_pursuit/datasets` (complete). Everything recorded from 2026-12-08 on (seno*, degraus*, PID, delay, perception) lives only on Bismarck. When Bismarck is reachable, run this from the X99 first: `tools/archive_datasets.sh luccas@100.68.147.83:multicopter_aero_pursuit_sim/datasets luccas@100.68.147.83:aero_pursuit/datasets`.
+- Media (defense videos, Isaac photos) is not session data: on Bismarck it lives in `~/aero_midia/` (`videos_brutos/`, `videos_finais/`, `fotos_isaac/`; see its `LEIA-ME.md`).
+- Junk is never deleted directly: it is moved to `~/aero_lixo/<date>/` (same path relative to `~`, listed in `MANIFEST.tsv`) and deleted only after the user confirms.
+- Not archived yet: the November monograph studies live in X99 `~/aero_pursuit/datasets` (complete). The sessions recorded on Bismarck from 2026-12-08 on are still only there (X99 has no room); their study folders (summaries, Bode, virtual CSVs) were copied to `~/aero_data/100.68.147.83/` on 2026-12-19. Off-site backup planned: Hetzner Storage Box (restic, compressed), pending the user's account.
 
 ## graphify
 
