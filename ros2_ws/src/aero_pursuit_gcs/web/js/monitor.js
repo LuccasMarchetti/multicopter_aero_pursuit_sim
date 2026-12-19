@@ -44,56 +44,74 @@ export function monitorPanel(ctl) {
   }
 
   // --- Consistency against the truth ----------------------------------------------------------
-  // One plot per axis (x, y, z at once) and one that unifies them: the NEES of each estimate.
+  // Position and velocity are recorded all the time, each in its own plots; the selector only
+  // chooses which ones are shown (switching does not restart anything). One plot per axis (x, y, z
+  // at once) and one that unifies them: the mean NEES, with and without the window bias.
   let quantity = 'p';
   const AXES = ['x', 'y', 'z'];
-  const axisPlots = AXES.map((name) => {
-    const box = h('div', { style: { height: '150px', position: 'relative' } });
-    const tp = new TimePlot(box);
-    tp.window = 30;
-    return { name, box, tp };
-  });
-  const resetSeries = () => {
-    for (const { name, tp } of axisPlots) {
-      tp.series = [];
-      tp.add('e', `${name}: error`); tp.add('up', '+2σ'); tp.add('lo', '−2σ');
-    }
-  };
-  resetSeries();
-  const plotNees = h('div', { style: { height: '170px', position: 'relative' } });
-  const neesPlot = new TimePlot(plotNees);
-  neesPlot.window = 30;
-  const resetNees = () => {
-    neesPlot.series = [];
-    neesPlot.add('nees', 'NEES (each estimate, cut at 30)'); neesPlot.add('mean', 'mean NEES (window)');
-    neesPlot.add('ref', 'ideal 3');
-  };
-  resetNees();
+  const plotBox = (height) => h('div', { style: { height, position: 'relative' } });
+  function makeSet(q) {
+    const unit = q === 'p' ? 'm' : 'm/s';
+    const axes = AXES.map((name) => {
+      const box = plotBox('150px');
+      const tp = new TimePlot(box);
+      tp.window = 30;
+      tp.add('e', `${name}: error [${unit}]`); tp.add('up', '+2σ'); tp.add('lo', '−2σ'); tp.add('bias', 'bias (window mean)');
+      return tp;
+    });
+    const neesBox = plotBox('170px');
+    const nees = new TimePlot(neesBox);
+    nees.window = 30;
+    nees.add('mean', 'mean NEES'); nees.add('unb', 'mean NEES without the bias'); nees.add('ref', 'ideal 3');
+    const el = h('div', { style: { display: q === quantity ? '' : 'none' } },
+      ...axes.map((tp) => tp.container),
+      hint('All axes together: NEES = errorᵀ P⁻¹ error (ideal 3). "Without the bias" takes out the mean error ' +
+        'of the window first: if only that one is near 3, the filter is fine and the excess is a constant ' +
+        'offset of the measurement (like the camera depth bias), which the filter cannot see.'),
+      neesBox);
+    return { axes, nees, el };
+  }
+  const sets = { p: makeSet('p'), v: makeSet('v') };
   const sRmse = stat('RMS error (window)'), sIn = stat('inside ±2σ (all axes)'), sNees = stat('mean NEES (ideal 3)');
-  const sAxes = stat('error / σ now (x y z)');
+  const sUnb = stat('mean NEES without the bias'), sBias = stat('bias (x y z)'), sAxes = stat('error / σ now (x y z)');
+  let lastKf = null, lastKfKey = '';
+  function showStats(m) {
+    const q = quantity, u = q === 'p' ? 'm' : 'm/s';
+    const e = m[`e_${q}`], s = m[`sigma_${q}`], inside = m[`in_2sigma_${q}`];
+    const nees = m[`mean_nees_${q}`], unb = m[`mean_nees_${q}_unbiased`], bias = m[`bias_${q}`] || [];
+    const g = (v) => grade(Math.abs(Math.log((v || 1e-9) / 3)), 0.4, 1.0);
+    sRmse.set(`${fmt(m[`rmse_${q}`])} ${u}`);
+    // ~95 % is what a consistent filter gives; 85-99 % is close enough to read as fine.
+    sIn.set(`${fmt(100 * inside, 0)} %`, inside >= 0.85 && inside <= 0.99 ? 'good' : inside >= 0.7 ? 'ok' : 'bad');
+    sNees.set(fmt(nees, 1), g(nees));
+    sUnb.set(fmt(unb, 1), Number.isFinite(unb) ? g(unb) : undefined);
+    sBias.set(bias.length ? bias.map((v) => fmt(q === 'p' ? 100 * v : v, q === 'p' ? 0 : 2)).join('  ') + (q === 'p' ? ' cm' : ' m/s') : '—');
+    sAxes.set([0, 1, 2].map((i) => fmt(e[i] / (s[i] || NaN), 1)).join('  '));
+  }
   const choose = h('div', { class: 'row' },
     select({ label: 'quantity', options: [['p', 'position [m]'], ['v', 'velocity [m/s]']], value: 'p',
-      onChange: (v) => { quantity = v; resetSeries(); resetNees(); } }));
-  let lastKfKey = '';
+      onChange: (v) => {
+        quantity = v;
+        for (const [k, set] of Object.entries(sets)) set.el.style.display = k === v ? '' : 'none';
+        if (lastKf) showStats(lastKf);
+      } }));
 
   function onKf(m) {
     const key = `${m.header.stamp.sec}.${m.header.stamp.nanosec}`;
     if (key === lastKfKey) return;   // the subscription repeats the latest message
     lastKfKey = key;
-    const e = quantity === 'p' ? m.e_p : m.e_v, s = quantity === 'p' ? m.sigma_p : m.sigma_v;
+    lastKf = m;
     const t = nowS();
-    axisPlots.forEach(({ tp }, i) => { tp.push('e', t, e[i]); tp.push('up', t, 2 * s[i]); tp.push('lo', t, -2 * s[i]); });
-    const rmse = quantity === 'p' ? m.rmse_p : m.rmse_v;
-    const inside = quantity === 'p' ? m.in_2sigma_p : m.in_2sigma_v;
-    const nees = quantity === 'p' ? m.mean_nees_p : m.mean_nees_v;
-    neesPlot.push('nees', t, Math.min(quantity === 'p' ? m.nees_p : m.nees_v, 30));
-    neesPlot.push('mean', t, nees); neesPlot.push('ref', t, 3);
-    const u = quantity === 'p' ? 'm' : 'm/s';
-    sRmse.set(`${fmt(rmse)} ${u}`);
-    // ~95 % is what a consistent filter gives; 85-99 % is close enough to read as fine.
-    sIn.set(`${fmt(100 * inside, 0)} %`, inside >= 0.85 && inside <= 0.99 ? 'good' : inside >= 0.7 ? 'ok' : 'bad');
-    sNees.set(fmt(nees, 1), grade(Math.abs(Math.log((nees || 1e-9) / 3)), 0.4, 1.0));
-    sAxes.set([0, 1, 2].map((i) => fmt(e[i] / (s[i] || NaN), 1)).join('  '));
+    for (const [q, set] of Object.entries(sets)) {
+      const e = m[`e_${q}`], s = m[`sigma_${q}`], bias = m[`bias_${q}`];
+      set.axes.forEach((tp, i) => {
+        tp.push('e', t, e[i]); tp.push('up', t, 2 * s[i]); tp.push('lo', t, -2 * s[i]);
+        if (bias) tp.push('bias', t, bias[i]);
+      });
+      set.nees.push('mean', t, m[`mean_nees_${q}`]); set.nees.push('unb', t, m[`mean_nees_${q}_unbiased`]);
+      set.nees.push('ref', t, 3);
+    }
+    showStats(m);
   }
 
   // --- Surprise at each measurement (NIS) -------------------------------------------------------
@@ -191,9 +209,7 @@ export function monitorPanel(ctl) {
     section('Consistency (simulator truth)',
       hint('Estimate − truth with ±2σ of the filter covariance. Consistent: ~95 % inside 2σ and NEES ≈ 3. ' +
         'Lower NEES: σ too large (filter too cautious); higher: the filter trusts itself too much.'),
-      choose, ...axisPlots.map((a) => a.box),
-      hint('All axes together: NEES = errorᵀ P⁻¹ error of each estimate (ideal 3; cut at 30 in the plot).'),
-      plotNees, sRmse, sIn, sNees, sAxes),
+      choose, sets.p.el, sets.v.el, sRmse, sIn, sNees, sUnb, sBias, sAxes),
     section('Surprise at each measurement (NIS)',
       hint('NIS = (measurement − prediction)² over the surprise the filter expected (its own doubt + R), ' +
         'summed over x, y, z. Works with real measurements. Honest filter: the window mean stays inside the band ' +

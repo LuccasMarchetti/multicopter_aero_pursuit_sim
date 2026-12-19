@@ -17,3 +17,10 @@ float32 in_2sigma_p          # fraction of samples with every axis |e| <= 2 sigm
 float32 in_2sigma_v
 float32 mean_nees_p
 float32 mean_nees_v
+# The constant part of the error over the window (e.g. the depth bias of the camera), and the NEES once
+# it is taken out: mean over the window of (e - bias)' P^-1 (e - bias). A filter whose only problem is
+# a measurement bias has a high mean_nees and a mean_nees_*_unbiased near 3.
+float32[3] bias_p            # window mean of e_p [m]
+float32[3] bias_v            # [m/s]
+float32 mean_nees_p_unbiased
+float32 mean_nees_v_unbiased
