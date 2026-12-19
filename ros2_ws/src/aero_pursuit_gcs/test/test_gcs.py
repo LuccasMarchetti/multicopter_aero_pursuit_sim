@@ -248,3 +248,22 @@ def test_isaac_backend_args_and_agent(settings, tmp_path):
         assert oct(sock.stat().st_mode & 0o777) == '0o600'
     finally:
         proc.terminate()
+
+
+def test_study_running_blocks_param_memory(tmp_path):
+    """Remembered GCS parameters are not re-applied while a run_study.py is alive."""
+    import json
+    import os
+    from aero_pursuit_gcs.param_memory import study_running
+    f = tmp_path / 'study_progress.json'
+    assert not study_running(tmp_path)                       # no file
+    f.write_text(json.dumps({'state': 'running', 'pid': os.getpid()}))
+    assert study_running(tmp_path)
+    f.write_text(json.dumps({'state': 'finished', 'pid': os.getpid()}))
+    assert not study_running(tmp_path)
+    f.write_text(json.dumps({'state': 'running'}))           # older run_study.py: no pid
+    assert not study_running(tmp_path)
+    f.write_text(json.dumps({'state': 'running', 'pid': 2 ** 22 + 12345}))   # dead process
+    assert not study_running(tmp_path)
+    f.write_text('{broken')
+    assert not study_running(tmp_path)

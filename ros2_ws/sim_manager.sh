@@ -19,6 +19,9 @@
 # Variables: SCENARIO (file in <repo>/scenarios, run at start), WORLD_NAME (lawn), LOG_LEVEL (warn),
 #            XRCE_VERBOSE (3), SKIP_PX4_BUILD, GZ_SIM_VERBOSE, GZ_RENDER_API, GZ_HEADLESS,
 #            AERO_BASE_DRONES (target drones of the base world, default "X4:x4:5:-2:1").
+#            Several simulations on one host (tools/lanes.py on a native install): LOG_ROOT,
+#            AERO_GZ_PARTITION, ROS_DOMAIN_ID, AERO_XRCE_PORT (8888), AERO_PX4_INSTANCE (0),
+#            AERO_LAUNCH_ARGS (extra launch arguments) and KILL_STALE=0, one set per simulation.
 
 set -u
 WS_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -103,11 +106,13 @@ cmd_start() {
   setsid sleep infinity > "$dir/px4.stdin" 2> /dev/null < /dev/null &
   echo $! > "$dir/px4_stdin_holder.pid"
 
+  local xrce_port=${AERO_XRCE_PORT:-8888}
+  export PX4_UXRCE_DDS_PORT=$xrce_port
   echo "Starting the simulation ($WORLD_NAME, logs in $dir):"
-  spawn xrce_agent "MicroXRCEAgent udp4 -p 8888 -v $XRCE_VERBOSE"
+  spawn xrce_agent "MicroXRCEAgent udp4 -p $xrce_port -v $XRCE_VERBOSE"
   spawn gazebo_px4 "cd $WS_PATH && ./launch_gz_and_drones.sh $WORLD_NAME" "$dir/px4.stdin"
   spawn aero_pursuit "$setup && ros2 launch aero_pursuit aero_pursuit_sim.launch.xml \
-world_name:=$WORLD_NAME log_level:=$LOG_LEVEL dataset_dir:=$REPO_ROOT/datasets $scenario_args $*"
+world_name:=$WORLD_NAME log_level:=$LOG_LEVEL dataset_dir:=$REPO_ROOT/datasets $scenario_args ${AERO_LAUNCH_ARGS:-} $*"
   echo "Follow it with: $0 logs <process> | $0 view | $0 status"
 }
 

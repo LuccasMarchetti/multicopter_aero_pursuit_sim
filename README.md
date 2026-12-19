@@ -187,6 +187,19 @@ aero study status                  # progresso somado; por lane: docker logs -f 
 
 Nesta máquina (16 núcleos, 2× RTX A2000) 4 lanes mantêm o fator de tempo real em ~0.98.
 
+Numa instalação nativa (`AERO_MODE=native`, sem Docker) a lane K é um grupo de processos do host
+separado por ambiente: domínio ROS 100+K com descoberta só em localhost, partição gz `<host>-laneK`,
+instância K+1 da PX4 (MAV_SYS_ID continua 1), agente XRCE na porta UDP 8900+K, sem os streamers de
+vídeo da GCS e logs em `logs/lanes/K/`. A simulação da própria GCS (instância 0, porta 8888) pode
+continuar rodando ao lado. No luccas-X99 (Xeon de 16 threads, RX 6600), 2 lanes mantêm o tempo de
+solução do MPC folgado (p95 de cerca de 10 ms); com 4, o fator de tempo real cai para 0.4–0.7 e o p95 vai a
+cerca de 20 ms. Os nós seguem o relógio da simulação, então os resultados batem (dentro de cerca de 1 dB nos
+pontos saturados), mas o estudo não fica muito mais rápido.
+
+Enquanto um `run_study.py` está vivo (`datasets/study_progress.json` com o pid dele), a GCS não
+reaplica os parâmetros lembrados nos nós da simulação. Sem isso, um valor mudado à mão e lembrado
+(por exemplo, `acceleration_feedforward=false`) entrava nas corridas de qualquer estudo que não o fixasse.
+
 No Isaac (`--sim isaac`), só para estudos sem visão (alvo virtual: `seno*`, `degraus*`), cada lane
 é um mundo Isaac no host **sem câmeras e sem drones-alvo** (`isaac/run_world.sh --camera none`,
 PX4 de instância K+1: MAVLink 4561+K, agente XRCE em UDP 8889+K, domínio ROS 100+K) e um contêiner

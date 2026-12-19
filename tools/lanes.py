@@ -23,7 +23,13 @@ GCS image on the host network (shared memory with the world) with the ROS side o
 and `run_study.py --external-sim --shard K/N`. Without rendering a world runs up to RTF ~1.24 alone:
 its limit is the physics/PX4 loop, so N worlds give ~N times the speed while the CPU lasts.
 
-How many lanes: each one is a full Gazebo with the depth camera plus a PX4; on this machine
+Native install (AERO_MODE=native in ~/.config/aero/aero.env; Gazebo only): lane K is a set of host
+processes (sim_manager.sh + run_study.py) apart by environment instead of a container: ROS domain
+100+K with localhost discovery, gz partition <host>-laneK, PX4 instance K+1 (rootfs/K+1, MAVLink ports
+of that instance, MAV_SYS_ID 1), XRCE agent UDP 8900+K, logs in logs/lanes/K/, no GCS video streamers.
+The GCS's own simulation (instance 0, port 8888, domain of the GCS) can keep running beside them.
+
+How many lanes: each one is a full Gazebo with the depth camera plus a PX4; on Bismarck
 (16 cores, 2 GPUs) 4 lanes keep the real-time factor at ~0.98 (README, "Simulações em paralelo").
 """
 import argparse
@@ -32,6 +38,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -49,6 +56,89 @@ SKIP_MOUNTS = ('/home/aero/.config/aero_gcs', '/home/aero/.local/state/aero/isaa
                '/tmp/.X11-unix')
 # Environment passed on from the GCS container (GPU driver selection).
 KEEP_ENV = ('NVIDIA_DRIVER_CAPABILITIES', '__GLX_VENDOR_LIBRARY_NAME', '__EGL_VENDOR_LIBRARY_FILENAMES')
+
+
+NATIVE_XRCE0 = 8900   # XRCE agent of native lane K: UDP 8900+K (the GCS's simulation uses 8888)
+
+
+def native_install() -> bool:
+    """True on a native install (aero install without --docker): the lanes are host processes."""
+    conf = Path.home() / '.config' / 'aero' / 'aero.env'
+    mode = ''
+    if conf.is_file():
+        for line in conf.read_text().splitlines():
+            if line.startswith('AERO_MODE='):
+                mode = line.split('=', 1)[1].strip().strip('"\'')
+    if mode:
+        return mode == 'native'
+    return shutil.which('docker') is None or subprocess.run(
+        ['docker', 'inspect', GCS], capture_output=True).returncode != 0
+
+
+def native_env(k: int) -> dict:
+    """Environment of native lane k: everything a second simulation on this host must not share."""
+    env = dict(os.environ, ROS_DOMAIN_ID=str(DOMAIN0 + k), ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST',
+               LOG_ROOT=str(REPO / 'logs' / 'lanes' / str(k)),
+               AERO_GZ_PARTITION=f'{socket.gethostname()}-lane{k}',
+               AERO_XRCE_PORT=str(NATIVE_XRCE0 + k), AERO_PX4_INSTANCE=str(k + 1),
+               AERO_LAUNCH_ARGS='gcs_stream:=false spectator:=false', GZ_HEADLESS='1',
+               AERO_PROGRESS=str(REPO / 'datasets' / f'study_progress_lane{k}.json'))
+    for key in ('ROS_LOCALHOST_ONLY', 'SCENARIO', 'AERO_GZ_TAILSCALE'):
+        env.pop(key, None)
+    return env
+
+
+def study_args(k: int, n: int, studies: list, args, root: str) -> list:
+    """run_study.py arguments of lane k, with the study paths under `root` (the repo where it runs)."""
+    study = [*[f'{root}/{Path(s).resolve().relative_to(REPO)}' for s in studies],
+             '--shard', f'{k}/{n}', '--tag', f'{args.tag}-lane{k}']
+    if args.repetitions:
+        study += ['--repetitions', str(args.repetitions)]
+    return study
+
+
+def native_lane(k: int, n: int, studies: list, args) -> subprocess.Popen:
+    """Lane k on the host: run_study.py in its own process group, starting its own simulation."""
+    log = REPO / 'logs' / 'lanes' / str(k)
+    log.mkdir(parents=True, exist_ok=True)
+    distro = os.environ.get('ROS_DISTRO', 'jazzy')
+    script = (f'source /opt/ros/{distro}/setup.bash && source {REPO}/ros2_ws/install/setup.bash && '
+              f'exec python3 {REPO}/ros2_ws/run_study.py "$@"')
+    return subprocess.Popen(['bash', '-c', script, 'lane', *study_args(k, n, studies, args, str(REPO))],
+                            env=native_env(k), stdout=open(log / 'study.log', 'w'), stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def stop_native(lanes: list, timeout: float = 90.0):
+    """SIGINT to each lane (run_study stops its simulation), SIGKILL after `timeout`; then
+    sim_manager.sh stop with the lane's environment, for a simulation left behind."""
+    for p in lanes:
+        if p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
+    end = time.time() + timeout
+    for p in lanes:
+        try:
+            p.wait(timeout=max(1.0, end - time.time()))
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    stop_native_sims(len(lanes))
+
+
+def stop_native_sims(n: int):
+    for k in range(n):
+        subprocess.run([str(REPO / 'ros2_ws' / 'sim_manager.sh'), 'stop'], env=native_env(k),
+                       capture_output=True)
+
+
+def native_busy() -> list:
+    out = subprocess.run(['pgrep', '-af', r'run_study\.py .*--shard [0-9]+/[0-9]+'], capture_output=True, text=True)
+    return [line for line in out.stdout.splitlines() if 'pgrep' not in line]
 
 
 def gcs_config() -> dict:
@@ -138,10 +228,7 @@ def lane_command(cfg: dict, k: int, n: int, studies: list, args) -> list:
             '-e', f'LOG_ROOT={IN_REPO}/logs/lanes/{k}',
             '-e', f'AERO_PROGRESS={IN_REPO}/datasets/study_progress_lane{k}.json',
             '-e', f'AERO_REPO={IN_REPO}', '-e', f'XRCE_PORT={8889 + k}', cfg['Config']['Image']]
-    study = [*[f'{IN_REPO}/{Path(s).resolve().relative_to(REPO)}' for s in studies],
-             '--shard', f'{k}/{n}', '--tag', f'{args.tag}-lane{k}']
-    if args.repetitions:
-        study += ['--repetitions', str(args.repetitions)]
+    study = study_args(k, n, studies, args, IN_REPO)
     if isaac:
         return cmd + ['bash', '-c', ISAAC_LANE, 'lane', *study, '--external-sim']
     return cmd + ['study', *study]
@@ -178,7 +265,9 @@ def merge(studies: list, n: int, tag: str, since: float):
         if not parts:
             print(f'{name}: no lane folder found')
             continue
-        out = REPO / 'datasets' / 'studies' / f"{name}_{tag}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"  # UTC, like the lanes' folders
+        # Same clock as the lanes' folders (run_study.py: local time of where it ran; UTC in a container).
+        stamp = (datetime.now() if native_install() else datetime.utcnow()).strftime('%Y%m%d_%H%M%S')
+        out = REPO / 'datasets' / 'studies' / f"{name}_{tag}_{stamp}"
         out.mkdir(parents=True)
         rows = []
         for d in parts:
@@ -206,6 +295,10 @@ def main():
     ap.add_argument('--tag', help='label of the batch (default: the simulator)')
     args = ap.parse_args()
     args.tag = args.tag or args.sim
+    if native_install():
+        if args.sim == 'isaac':
+            sys.exit('Isaac lanes need the GCS in Docker (aero install --docker)')
+        return main_native(args)
     busy = subprocess.run(['docker', 'ps', '-q', '--filter', 'name=aero-lane-'],
                           capture_output=True, text=True).stdout.split()
     if busy:
@@ -251,6 +344,36 @@ def main():
         print(f'lane {k}: exit {code}')
     merge(args.study, args.lanes, args.tag, since)
     return 0
+
+
+def main_native(args) -> int:
+    busy = native_busy()
+    if busy:
+        sys.exit('lanes already running (they use the same ROS domains and PX4 instances):\n  ' + '\n  '.join(busy))
+    since = time.time()
+    lanes = []
+    try:
+        for k in range(args.lanes):
+            (REPO / 'datasets' / f'study_progress_lane{k}.json').unlink(missing_ok=True)
+            lanes.append(native_lane(k, args.lanes, args.study, args))
+            print(f'lane {k}: started (logs/lanes/{k}/study.log)', flush=True)
+            time.sleep(20)   # staggered starts: PX4 builds its parameters and Gazebo loads the models
+        while True:
+            done, total, states = progress_total(args.lanes, args.tag)
+            print(f'\r{done}/{total} runs, lanes: {" ".join(states)}   ', end='', flush=True)
+            if all(p.poll() is not None for p in lanes):
+                break
+            time.sleep(30)
+    except KeyboardInterrupt:
+        print('\nstopping the lanes...')
+        stop_native(lanes)
+    finally:
+        stop_native_sims(args.lanes)   # a lane that died without stopping its simulation
+    print()
+    for k, p in enumerate(lanes):
+        print(f'lane {k}: exit {p.poll()}')
+    merge(args.study, args.lanes, args.tag, since)
+    return 0 if all(p.poll() == 0 for p in lanes) else 1
 
 
 if __name__ == '__main__':

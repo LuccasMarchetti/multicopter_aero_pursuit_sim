@@ -2,7 +2,10 @@
 and re-applied whenever a node (re)appears, e.g. after restarting the simulation."""
 
 import asyncio
+import json
 import logging
+import os
+from pathlib import Path
 
 log = logging.getLogger('gcs.params')
 
@@ -30,6 +33,22 @@ def migrate_overrides(ov: dict) -> bool:
     return bool(stale)
 
 
+def study_running(datasets: Path) -> bool:
+    """True while a run_study.py of this host's main simulation is alive (datasets/study_progress.json
+    with state running and a live pid): the study sets the parameters of its runs itself, and the
+    remembered values must not leak into them (lanes have their own ROS domains, so they never see
+    the GCS)."""
+    try:
+        doc = json.loads((datasets / 'study_progress.json').read_text())
+        pid = int(doc.get('pid') or 0)
+        if doc.get('state') != 'running' or pid <= 0:
+            return False
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def apply_order(params: dict) -> list:
     return sorted(params.items(), key=lambda kv: _FIRST.index(kv[0]) if kv[0] in _FIRST else len(_FIRST))
 
@@ -40,6 +59,7 @@ class ParamMemory:
         self.settings = server.settings
         self._applied = set()           # nodes that already got the remembered values
         self._busy = False              # one re-application at a time (it sleeps per node)
+        self._study_logged = False
 
     def routes(self) -> dict:
         return {'param.list': self.list, 'param.overrides': lambda m: self.message(),
@@ -96,6 +116,12 @@ class ParamMemory:
             log.info('old remembered settings migrated to the current parameters (removed controllers)')
         present = set(node.list_nodes())
         self._applied &= present        # node vanished: re-apply when it comes back
+        if study_running(self.server.sim.ws.parent / 'datasets'):
+            if not self._study_logged:
+                log.info('study running: remembered settings not re-applied')
+            self._study_logged = True
+            return
+        self._study_logged = False
         for name in [n for n in ov if n in present and n not in self._applied]:
             self._applied.add(name)
             await asyncio.sleep(1.0)    # lets the node finish declaring its parameters

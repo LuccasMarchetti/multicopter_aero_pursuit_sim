@@ -11,7 +11,10 @@
 #                     for compatibility, but is NOT passed on: see below)
 #   GZ_TRANSPORT_VERBOSE=1   turns on gz-transport's debug mode (discovery, very verbose)
 #   PX4_QUIET=1       silences the PX4 console (log in $LOG_DIR/px4.log)
-#   KILL_STALE=0     does not kill px4/gz sim from previous runs (default: kills them)
+#   KILL_STALE=0     does not kill px4/gz sim from previous runs (default: kills the ones of this
+#                     simulation: same gz partition, or a px4 holding this PX4 instance)
+#   AERO_PX4_INSTANCE=K  PX4 instance (default 0). K > 0 for several simulations on one host:
+#                     own MAVLink ports and rootfs/K, MAV_SYS_ID kept at 1, /fmu/... topics
 #   GZ_STOP_TIMEOUT=s wait for the graceful shutdown before SIGKILL (default: 5)
 #   AERO_BASE_DRONES="X4:x4:5:-2:1 ..."  target drones of the base world (default: only the X4).
 #   AERO_SCENERY=none|forest_edge    scenery (config/scenery/<name>.json; also in Isaac Sim).
@@ -137,9 +140,23 @@ trap 'exit 129' HUP
 
 # Leftovers of a previous run (e.g. terminal closed with SIGKILL) break the new one:
 # PX4 connects to the first world it finds on gz-transport and refuses to start if another
-# instance holds the lock. Kill them before starting.
+# instance holds the lock. Kill them before starting, but only those of this simulation: other
+# simulations of the host (lanes, the GCS's) have their own partition and PX4 instance.
+PX4_INSTANCE=${AERO_PX4_INSTANCE:-0}
+SELF_PARTITION="${AERO_GZ_PARTITION:-$(hostname)}"
+same_sim() {  # same_sim <pid>
+  tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | grep -qx "GZ_PARTITION=$SELF_PARTITION" && return 0
+  [ "$(cat "/proc/$1/comm" 2>/dev/null)" = px4 ] || return 1
+  local inst
+  inst=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -oP '(?<= -i )\d+' || true)
+  [ "${inst:-0}" = "$PX4_INSTANCE" ]
+}
 STALE=()
-[ "${KILL_STALE:-1}" = "1" ] && mapfile -t STALE < <({ pgrep -x px4; pgrep -f '^(ruby[^ ]* [^ ]*/)?gz sim'; } | sort -u)
+if [ "${KILL_STALE:-1}" = "1" ]; then
+  for p in $({ pgrep -x px4; pgrep -f '^(ruby[^ ]* [^ ]*/)?gz sim'; } | sort -u); do
+    same_sim "$p" && STALE+=("$p")
+  done
+fi
 if [ ${#STALE[@]} -gt 0 ]; then
   echo "Warning: stopping processes of a previous simulation:" >&2
   ps -o pid=,etime=,cmd= -p "$(IFS=,; echo "${STALE[*]}")" | cut -c1-120 >&2
@@ -306,12 +323,19 @@ else
   echo "Error: could not insert x500_gimbal_depth (see $GZ_LOG)." >&2
   exit 1
 fi
+PX4_ARGS=()
+if [ "$PX4_INSTANCE" != "0" ]; then
+  # rcS sets MAV_SYS_ID to instance+1 and the /px4_K namespace; offboard_control commands system 1
+  # on /fmu/... (each simulation has its own ROS domain, so the same names do not clash).
+  PX4_ARGS=(-i "$PX4_INSTANCE")
+  export PX4_PARAM_MAV_SYS_ID=1 PX4_UXRCE_DDS_NS=""
+fi
 if [ -n "$PX4_QUIET" ]; then
   (sleep 4; echo "param set NAV_DLL_ACT 0"; exec cat) 0<&0 | \
-    ./build/px4_sitl_default/bin/px4 > "$LOG_DIR/px4.log" 2>&1 &
+    ./build/px4_sitl_default/bin/px4 "${PX4_ARGS[@]}" > "$LOG_DIR/px4.log" 2>&1 &
 else
   (sleep 4; echo "param set NAV_DLL_ACT 0"; exec cat) 0<&0 | \
-    ./build/px4_sitl_default/bin/px4 &
+    ./build/px4_sitl_default/bin/px4 "${PX4_ARGS[@]}" &
 fi
 PX4_PID=$!
 

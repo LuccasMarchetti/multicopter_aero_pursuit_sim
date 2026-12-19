@@ -79,7 +79,9 @@ class Progress:
     def write(self, state='running', **info):
         self.info.update(info)
         elapsed = time.time() - self.t0
-        doc = {'state': state, 'tag': self.tag, 'done': self.done, 'total': self.total,
+        # pid: the GCS does not re-apply its remembered parameters while this process lives (they
+        # leaked into the runs: a study inherited e.g. acceleration_feedforward=false set by hand).
+        doc = {'state': state, 'pid': os.getpid(), 'tag': self.tag, 'done': self.done, 'total': self.total,
                'percent': round(100.0 * self.done / max(1, self.total), 1),
                'started': datetime.fromtimestamp(self.t0).isoformat(timespec='seconds'),
                'elapsed_s': round(elapsed), 'eta_s': round(self.eta()) if self.done else None,
