@@ -359,7 +359,15 @@ def availability_from_bag(session: Path) -> dict:
     return {k: round(v, 3) for k, v in out.items()}
 
 
-def summarize(datasets: Path, since: float, out_csv: Path, tag: str = '', only=None):
+# Columns measured against the simulated target drone: in a virtual-target study that drone is parked
+# out of the way (seno/degraus scenarios) and the reference is virtual_target.py, so they would describe
+# the parked drone (tens of metres), not the test. Left empty there; the CSVs in virtual/ hold the truth.
+DRONE_TRUTH = ('rmse_position_truth', 'max_position_error_truth', 'target_mean_speed', 'target_max_speed',
+               'target_mean_reference_speed', 'target_mean_reference_error', 'target_max_reference_error',
+               'target_mean_range')
+
+
+def summarize(datasets: Path, since: float, out_csv: Path, tag: str = '', only=None, virtual: bool = False):
     """Sessions recorded since `since`; `only`: set of (scenario, variant) to keep (the runs of this
     study: another simulation may be recording into the same datasets folder at the same time)."""
     rows = []
@@ -399,6 +407,8 @@ def summarize(datasets: Path, since: float, out_csv: Path, tag: str = '', only=N
             **{k: av.get(k) for k in AVAILABILITY},
             'session': str(info.parent),
         })
+        if virtual:
+            rows[-1].update({k: None for k in DRONE_TRUTH})
     if not rows:
         print('No session found for the summary.')
         return
@@ -526,7 +536,8 @@ def run_one(study_path: Path, args, repo: Path, runner, progress=None, baseline=
     finally:
         time.sleep(8)  # the last session_info.yaml is written after the post-roll
         summarize(repo / 'datasets', t0, out_dir / 'summary.csv', args.tag,
-                  only={(doc['name'], variant) for _, doc, variant in plan})
+                  only={(doc['name'], variant) for _, doc, variant in plan},
+                  virtual=bool(study.get('virtual_target')))
     return out_dir
 
 

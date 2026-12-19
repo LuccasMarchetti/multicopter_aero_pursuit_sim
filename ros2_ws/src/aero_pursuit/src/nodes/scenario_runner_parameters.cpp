@@ -51,14 +51,29 @@ std::optional<rclcpp::Parameter> toParameter(
 
 void ScenarioRunnerNode::verifyParameters(double now_s)
 {
-  constexpr double kPeriod = 1.0;  // one round per second while staging
-  if (params_checks_pending_ > 0 || now_s - params_check_t_ < kPeriod) {
+  constexpr double kPeriod = 1.0;   // one round per second while staging
+  constexpr double kTimeout = 3.0;  // a round still unanswered after this is abandoned
+  // A reply that never comes (lost service response) used to leave the round pending for good:
+  // staging then waited for the parameters until every run of the study timed out.
+  if (params_checks_pending_ > 0 && now_s - params_check_t_ < kTimeout) {
     return;
   }
+  if (params_checks_pending_ == 0 && now_s - params_check_t_ < kPeriod) {
+    return;
+  }
+  if (params_checks_pending_ > 0) {
+    RCLCPP_WARN(get_logger(), "parameter check: %d node(s) did not answer in %.0f s; asking again",
+      params_checks_pending_, kTimeout);
+  }
+  params_checks_pending_ = 0;
+  const unsigned round = ++params_round_id_;
   params_check_t_ = now_s;
   params_round_ok_ = true;
   params_round_text_.clear();
-  auto finish_node = [this]() {
+  auto finish_node = [this, round]() {
+      if (round != params_round_id_) {
+        return;  // an abandoned round
+      }
       if (--params_checks_pending_ == 0) {
         params_verified_ = params_round_ok_;
         params_mismatch_ = params_round_text_;
@@ -83,8 +98,12 @@ void ScenarioRunnerNode::verifyParameters(double now_s)
     }
     ++params_checks_pending_;
     client->get_parameters(names,
-      [this, node_name, values, client, finish_node](std::shared_future<std::vector<rclcpp::Parameter>> f) {
+      [this, node_name, values, client, finish_node, round](std::shared_future<std::vector<rclcpp::Parameter>> f) {
+        if (round != params_round_id_) {
+          return;  // late answer of an abandoned round
+        }
         std::vector<rclcpp::Parameter> fix;
+        std::string first;  // this node's first mismatch (params_round_text_ may hold another node's)
         try {
           for (const auto & current : f.get()) {
             if (current.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET) {
@@ -93,9 +112,12 @@ void ScenarioRunnerNode::verifyParameters(double now_s)
             const auto wanted = toParameter(current.get_name(), current.get_type(),
               values.at(current.get_name()));
             if (wanted && !(wanted->get_parameter_value() == current.get_parameter_value())) {
-              if (params_round_ok_) {
-                params_round_text_ = node_name + " " + current.get_name() + " = " +
+              if (first.empty()) {
+                first = node_name + " " + current.get_name() + " = " +
                   current.value_to_string() + " (scenario: " + wanted->value_to_string() + ")";
+              }
+              if (params_round_ok_) {
+                params_round_text_ = first;
               }
               params_round_ok_ = false;
               fix.push_back(*wanted);
@@ -107,7 +129,7 @@ void ScenarioRunnerNode::verifyParameters(double now_s)
         }
         if (!fix.empty()) {
           RCLCPP_WARN(get_logger(), "%s: %zu parameter(s) differ from the scenario (%s); set again",
-            node_name.c_str(), fix.size(), params_round_text_.c_str());
+            node_name.c_str(), fix.size(), first.c_str());
           client->set_parameters(fix);
         }
         finish_node();

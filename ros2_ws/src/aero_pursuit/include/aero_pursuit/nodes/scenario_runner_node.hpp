@@ -228,6 +228,8 @@ private:
   int param_retry_count_ = 0;
   bool params_verified_ = true;    ///< last verification round: every value as in the scenario
   int params_checks_pending_ = 0;  ///< nodes of the current round still to answer
+  /// Round number: an answer of an abandoned round (lost or late reply) is ignored.
+  unsigned params_round_id_ = 0;
   bool params_round_ok_ = true;
   std::string params_round_text_;  ///< first difference found in the current round
   std::string params_mismatch_;    ///< first difference of the last round (shown while staging)
