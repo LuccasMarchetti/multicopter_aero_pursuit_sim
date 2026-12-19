@@ -1,0 +1,97 @@
+# Calibration of the Kalman filter's process noise (MPC; same weights and gains as seno_kf.yaml):
+# the virtual target goes through target_estimator_node as a 30 Hz measurement with Gaussian noise
+# of 0.05 m per axis, and the filter is told the true noise (measurement_noise_std 0.05, was 0.1 in
+# config/aero_pursuit.yaml). Axis kfq: process_noise_std (target acceleration sigma, m/s²)
+# 0.5 (config default), 1, 3, 5, 10. Axes x, y, z (rumo through the filter is not comparable).
+# Rule of thumb: sigma_a ~ 0.5-1x the target's peak acceleration; a sine of amplitude A at f Hz
+# peaks at A*(2*pi*f)^2 (A1 = 0.1 m: 1 m/s² at 0.5 Hz, 3.9 m/s² at 1 Hz).
+# Compare with seno_kf_x99_20261219_063003 (n5: noise 0.05 but filter told 0.1). Analysis: tools/seno_bode.py.
+name: seno_kf_q
+virtual_target: true
+repetitions: 1
+scenarios:
+- seno/f0_05.yaml
+- seno/f0_1.yaml
+- seno/f0_2.yaml
+- seno/f0_3.yaml
+- seno/f0_4.yaml
+- seno/f0_5.yaml
+- seno/f0_6.yaml
+- seno/f0_8.yaml
+- seno/f1.yaml
+- seno/f1_5.yaml
+- seno/f2.yaml
+common:
+  parameters:
+    /pursuit_controller_node:
+      controller: mpc
+      max_vel: 12.0
+      mpc.params.ref_horizontal: 1.0
+      mpc.params.N: 50.0
+      mpc.params.dt: 0.05
+      mpc.params.q_px: 10.0
+      mpc.params.q_py: 10.0
+      mpc.params.q_pz: 10.0
+      mpc.params.q_vx: 1.0
+      mpc.params.q_vy: 1.0
+      mpc.params.q_vz: 1.0
+      mpc.params.r_ax: 0.5
+      mpc.params.r_ay: 0.5
+      mpc.params.r_az: 0.5
+      mpc.params.q_f: 5.0
+      mpc.params.a_max_xy: 8.0
+      mpc.params.a_max_z: 4.0
+      mpc.params.q_psi: 5.0
+      mpc.params.r_r: 0.5
+      mpc.params.r_max: 1.2
+    /gimbal:
+      auto_pitch: false
+      pitch_deg: 0.0
+    /virtual_target:
+      via_estimator: true
+      measurement_rate: 30.0
+      measurement_noise: 0.05
+    /target_estimator_node:
+      kf_model: cv
+      measurement_noise_std: 0.05
+axes:
+  eixo:
+  - name: x
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: y
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  - name: z
+    parameters:
+      /pursuit_controller_node:
+        mpc.params.yaw_mode: 0.0
+        target_distance: 0.0
+  amplitude:
+  - name: A1
+  - name: A2
+  kfq:
+  - name: q05
+    parameters:
+      /target_estimator_node:
+        process_noise_std: 0.5
+  - name: q1
+    parameters:
+      /target_estimator_node:
+        process_noise_std: 1.0
+  - name: q3
+    parameters:
+      /target_estimator_node:
+        process_noise_std: 3.0
+  - name: q5
+    parameters:
+      /target_estimator_node:
+        process_noise_std: 5.0
+  - name: q10
+    parameters:
+      /target_estimator_node:
+        process_noise_std: 10.0

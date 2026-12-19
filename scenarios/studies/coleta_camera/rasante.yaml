@@ -1,0 +1,44 @@
+# Coleta da câmera (rasante): alvo a 0,5 m do chão (o mais perto de pousado que o cenário permite): chão em volta e à frente.
+# Perseguidor parado (a perseguição nunca é habilitada), câmera de frente para +x, gimbal seguindo o alvo
+# em elevação. O alvo para 6 s em cada distância (3, 5, 7, 10 e 15 m) e depois a 7 m com 2 m para cada lado
+# (borda da imagem). Compara-se a posição medida pela visão (/target_3d_position) com a verdade
+# (/scenario/status) para medir o viés e o ruído da medida em cada situação.
+name: coleta_rasante
+description: "Coleta da câmera: alvo a 0,5 m do chão (o mais perto de pousado que o cenário permite): chão em volta e à frente"
+duration: 69
+repetitions: 1
+target_speed: 0                  # tempos da própria trajetória (timed)
+target:
+  start: [3.0, 0.0, 0.5]
+  yaw: hold
+  path:
+    - trajectory:
+        type: timed
+        interpolation: linear
+        points:                  # [t, x, y, z]: paradas de 6 s, deslocamentos a ~1 m/s
+          - [0.0, 3.0, 0.0, 0.5]
+          - [6.0, 3.0, 0.0, 0.5]
+          - [8.0, 5.0, 0.0, 0.5]
+          - [14.0, 5.0, 0.0, 0.5]
+          - [16.0, 7.0, 0.0, 0.5]
+          - [22.0, 7.0, 0.0, 0.5]
+          - [25.0, 10.0, 0.0, 0.5]
+          - [31.0, 10.0, 0.0, 0.5]
+          - [36.0, 15.0, 0.0, 0.5]
+          - [42.0, 15.0, 0.0, 0.5]
+          - [50.25, 7.0, 2.0, 0.5]
+          - [56.25, 7.0, 2.0, 0.5]
+          - [60.25, 7.0, -2.0, 0.5]
+          - [66.25, 7.0, -2.0, 0.5]
+pursuer:
+  start: [0, 0, 3.0]
+  heading_deg: 0
+  face_target: false
+  detection: vision
+  acquisition: auto
+  reacquire: true
+  start_after: 1000              # nunca persegue
+  patrol:
+    - hover: 89
+staging:
+  timeout: 150                   # o Gazebo recém-iniciado demora a decolar o perseguidor

@@ -1,0 +1,18 @@
+# Coleta da câmera para calibrar a medida de posição do alvo (R do filtro de Kalman e viés):
+# perseguidor parado, alvo parando a 3, 5, 7, 10 e 15 m (e a 7 m na borda da imagem) em quatro
+# situações de fundo. Ver coleta_camera/*.yaml. Precisa das câmeras (não usa alvo virtual).
+#   aero study scenarios/studies/coleta_camera.yaml     (ou tools/lanes.py ... --lanes 1)
+# Análise: erro = medida − verdade em cada parada; média = viés, desvio padrão = ruído (R).
+name: coleta_camera
+repetitions: 3
+scenarios:
+  - coleta_camera/ceu.yaml
+  - coleta_camera/horizonte.yaml
+  - coleta_camera/fundo.yaml
+  - coleta_camera/rasante.yaml
+common:
+  parameters:
+    /gimbal:
+      auto_pitch: true           # câmera segue o alvo em elevação (céu e fundo pedem câmera inclinada)
+    /scenario_runner:
+      target_speed: 0.0          # o valor vivo da GCS aceleraria o relógio da trajetória timed
