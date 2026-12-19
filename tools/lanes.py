@@ -263,8 +263,8 @@ def lane_command(cfg: dict, k: int, g: int, n: int, studies: list, args) -> list
         cmd += ['-v', f"{src}:{m['Destination']}{'' if m.get('RW', True) else ':ro'}"]
     for d in cfg['HostConfig'].get('Devices') or []:
         cmd += ['--device', f"{d['PathOnHost']}:{d['PathInContainer']}"]
-    for g in cfg['HostConfig'].get('GroupAdd') or []:
-        cmd += ['--group-add', g]
+    for grp in cfg['HostConfig'].get('GroupAdd') or []:
+        cmd += ['--group-add', grp]
     env = dict(e.split('=', 1) for e in cfg['Config']['Env'])
     for key in KEEP_ENV:
         if key in env:
