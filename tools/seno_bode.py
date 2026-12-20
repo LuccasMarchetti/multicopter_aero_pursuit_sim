@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 T_SETTLE = 5.0
-RUN_RE = re.compile(r'seno_f([0-9_]+?)_(xyz|xyc|xy|xz|x|y|z|rumo)-A([1-4])((?:-[A-Za-z0-9]+)*)_r(\d+)$')
+RUN_RE = re.compile(r'seno_f([0-9_]+?)_(xyz|xyc|xy|xz|x|y|z|rumo)-A([1-4])((?:-[A-Za-z0-9_]+)*)_r(\d+)$')
 
 
 def fit(t, y, f):

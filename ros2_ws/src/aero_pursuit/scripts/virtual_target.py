@@ -68,7 +68,7 @@ STEPS_HEADING = [(0.0, 0.0), (6.0, 45.0), (16.0, 0.0), (26.0, -45.0), (36.0, 0.0
 T_SETTLE = 5.0
 AMP_M = [0.1, 1.0, 10.0, 20.0]
 AMP_DEG = [1.0, 10.0, 80.0, 180.0]
-SINE_RE = re.compile(r'^seno_f([0-9_]+?)_(xyz|xyc|xy|xz|x|y|z|rumo)-A([1-4])(?:-[A-Za-z0-9]+)*_r\d+$')
+SINE_RE = re.compile(r'^seno_f([0-9_]+?)_(xyz|xyc|xy|xz|x|y|z|rumo)-A([1-4])(?:-[A-Za-z0-9_]+)*_r\d+$')
 
 STEP_COLUMNS = 't,elapsed,ref_x,ref_y,ref_z,p_x,p_y,p_z,psi'
 SINE_COLUMNS = ('t,elapsed,ref_x,ref_y,ref_z,ref_vx,ref_vy,ref_vz,bearing,'
